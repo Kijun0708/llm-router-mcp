@@ -1,5 +1,7 @@
 // src/dashboard-server/types.ts
 
+import { listModels } from '../services/providers/model-registry.js';
+
 export type DashboardEventType =
   | 'expert_call_start'
   | 'expert_call_end'
@@ -89,12 +91,19 @@ export interface DashboardState {
   totalCalls: number;
   workflows: Record<string, WorkflowInfo>;
   sessions: Record<string, SessionInfo>;
+  /**
+   * 모델 슬러그 → 타임아웃(ms). 대시보드 진행바 기준.
+   * 예전엔 클라이언트가 자기 표를 따로 들고 있어 서버 레지스트리와 어긋났다
+   * (codex 5분 vs 실제 20분). 이제 model-registry가 단일 소스다.
+   */
+  modelTimeouts: Record<string, number>;
 }
 
 const MAX_HISTORY = 200;
 
 export function createInitialState(): DashboardState {
   return {
+    modelTimeouts: Object.fromEntries(listModels().map(m => [m.id, m.timeoutMs])),
     activeCalls: {},
     callHistory: [],
     backgroundTasks: { running: 0, pending: 0, completed: 0, failed: 0 },

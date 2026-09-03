@@ -39,6 +39,8 @@ export function buildCodexArgs(params: CliCallParams, outFile: string): string[]
     '--output-last-message', outFile,
     // 코드 분석/리뷰가 본 역할이라 깊은 reasoning 우선.
     // (xhigh도 가능하나 credit 소모/latency가 커서 high가 균형점)
+    // gpt-5.6 계열도 high 지원 확인(2026-09-03 models_cache). sol 기본 low /
+    // terra 기본 medium은 대화형 CLI 기본값이라 무시하고 high 고정.
     '-c', 'model_reasoning_effort=high',
   ];
 

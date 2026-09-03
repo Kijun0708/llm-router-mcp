@@ -8,7 +8,8 @@
 //   (agy로 갈 수도, claude CLI로 갈 수도 있다.)
 //   따라서 모델→프로바이더는 추론이 아니라 이 표에 등록된 사실이다.
 //
-// 2026-08-07 `agy models` / `codex --help` / `claude --help` 실측 기준.
+// 2026-09-03 `agy models`(1.1.24) / `~/.codex/models_cache.json`(codex 0.149.1) /
+// `claude --help`(2.1.132) 실측 기준.
 
 export type ProviderId = 'codex' | 'agy' | 'claude';
 export type ModelFamily = 'gpt' | 'gemini' | 'claude' | 'oss';
@@ -50,6 +51,38 @@ function spec(s: ModelSpec): ModelSpec {
  */
 export const MODELS: Record<string, ModelSpec> = {
   // ── codex (OpenAI Codex CLI) ─────────────────────────────────────────────
+  //
+  // GPT-5.6 세대 (2026-09-03 models_cache 실측). 셋 다 272K 컨텍스트, 이미지 입력,
+  // reasoning effort low~max 지원. models_cache 설명:
+  //   sol   (prio 1) "Reliable agentic workhorse for everyday tasks"
+  //   terra (prio 2) "Balanced agentic coding model for everyday work"
+  //   luna  (prio 3) "Fast and affordable agentic coding model"
+  // 타임아웃/동시성은 gpt-5.5와 동일하게 두고 실측 후 조정한다.
+  'gpt-5.6-sol': spec({
+    id: 'gpt-5.6-sol',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-5.6 Sol (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
+  'gpt-5.6-terra': spec({
+    id: 'gpt-5.6-terra',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-5.6 Terra (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
+  'gpt-5.6-luna': spec({
+    id: 'gpt-5.6-luna',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-5.6 Luna (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
+  // previous-generation (models_cache prio 7). 폴백/비교용으로 유지.
   'gpt-5.5': spec({
     id: 'gpt-5.5',
     provider: 'codex',
@@ -76,7 +109,38 @@ export const MODELS: Record<string, ModelSpec> = {
     timeoutMs: 10 * MINUTE,
     concurrency: 6,
   }),
-  // Gemini 3.7 Flash — agy 1.1.19에서 추가된 최신 Flash 세대.
+  // Gemini 3.8 Flash — agy 1.1.24 실측(2026-09-03). Gemini 전문가 7명 전원의 기본값이
+  // -medium이다.
+  //  - medium 10분: 3.7-flash-medium 실측 85초로 3.7-high(92초)와 거의 같았다.
+  //    리뷰 과제를 맡기는 주력 모델에 5분은 짧다.
+  //  - concurrency 8: 7명이 한 슬러그를 쓰므로 review_code perspectives 3 +
+  //    consult_experts_parallel이 겹친다. 10이면 프로바이더 총량(CONCURRENCY_AGY)과
+  //    같아 모델 상한이 무의미하고, 6(3.1 Pro 값)은 병렬 워크플로에서 대기가 생긴다.
+  'gemini-3.8-flash-high': spec({
+    id: 'gemini-3.8-flash-high',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 3.8 Flash (High)',
+    timeoutMs: 15 * MINUTE,
+    concurrency: 8,
+  }),
+  'gemini-3.8-flash-medium': spec({
+    id: 'gemini-3.8-flash-medium',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 3.8 Flash (Medium)',
+    timeoutMs: 10 * MINUTE,
+    concurrency: 8,
+  }),
+  'gemini-3.8-flash-low': spec({
+    id: 'gemini-3.8-flash-low',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 3.8 Flash (Low)',
+    timeoutMs: 5 * MINUTE,
+    concurrency: 10,
+  }),
+  // Gemini 3.7 Flash — agy 1.1.19에서 추가된 세대.
   // -high는 실제 리뷰 작업을 맡길 수 있어 넉넉히 잡는다.
   'gemini-3.7-flash-high': spec({
     id: 'gemini-3.7-flash-high',
@@ -126,30 +190,7 @@ export const MODELS: Record<string, ModelSpec> = {
     timeoutMs: 5 * MINUTE,
     concurrency: 10,
   }),
-  'gemini-3.5-flash-high': spec({
-    id: 'gemini-3.5-flash-high',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.5 Flash (High)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.5-flash-medium': spec({
-    id: 'gemini-3.5-flash-medium',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.5 Flash (Medium)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.5-flash-low': spec({
-    id: 'gemini-3.5-flash-low',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.5 Flash (Low)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
+  // gemini-3.5-flash-* 는 agy 1.1.24 `agy models` 목록에서 사라져 제거했다 (2026-09-03).
 
   // ── agy — Claude (별도 Antigravity 쿼터. 한도가 작아 scarce) ─────────────
   'claude-opus-4-6-thinking': spec({

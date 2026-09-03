@@ -6,33 +6,18 @@ import './ActiveCalls.css';
 
 interface Props {
   calls: Record<string, ActiveCall>;
+  /** 서버 model-registry 스냅샷. 예전엔 여기 하드코딩 표가 있어 서버와 어긋났다. */
+  modelTimeouts: Record<string, number>;
 }
 
-// 진행바 기준이 되는 모델별 타임아웃 (ms).
-// 서버의 src/services/providers/model-registry.ts와 값을 맞춰야 한다.
-// (이전 표는 codex를 5분으로 표시했는데 서버 실제값은 20분이었고,
-//  gemini-3 키가 없어 모든 Gemini 3 모델이 기본값 2분으로 떨어졌다.)
-const MODEL_TIMEOUTS: Record<string, number> = {
-  'gpt-5.5': 1_200_000,              // 20 min
-  'gemini-3.1-pro-high': 900_000,    // 15 min
-  'gemini-3.1-pro-low': 600_000,     // 10 min
-  'gemini-3.6-flash': 300_000,       // 5 min
-  'gemini-3.5-flash': 300_000,
-  'claude-opus-4-6-thinking': 900_000,
-  'claude-sonnet-4-6': 600_000,
-  'gpt-oss-120b': 600_000,
-  'opus': 300_000,                   // claude -p
-  'sonnet': 300_000,
-};
-
-function getTimeoutForModel(model: string): number {
+function getTimeoutForModel(model: string, timeouts: Record<string, number>): number {
   const m = model.toLowerCase();
-  // 정확 일치 우선, 없으면 가장 긴 접두 매칭 (gemini-3.1-pro-high가 gemini-3.1-pro보다 우선)
-  if (MODEL_TIMEOUTS[m] !== undefined) return MODEL_TIMEOUTS[m];
-  const hit = Object.keys(MODEL_TIMEOUTS)
-    .filter((key) => m.includes(key))
+  // 정확 일치 우선, 없으면 가장 긴 접두 매칭 (과거 로그의 옛 슬러그 대비)
+  if (timeouts[m] !== undefined) return timeouts[m];
+  const hit = Object.keys(timeouts)
+    .filter((key) => m.includes(key.toLowerCase()))
     .sort((a, b) => b.length - a.length)[0];
-  return hit ? MODEL_TIMEOUTS[hit] : 600_000; // 기본 10분
+  return hit ? timeouts[hit] : 600_000; // 기본 10분
 }
 
 function getTimeoutLevel(ratio: number): string {
@@ -41,7 +26,7 @@ function getTimeoutLevel(ratio: number): string {
   return 'ok';
 }
 
-export function ActiveCalls({ calls }: Props) {
+export function ActiveCalls({ calls, modelTimeouts }: Props) {
   const [now, setNow] = useState(Date.now());
   const entries = Object.values(calls);
 
@@ -68,7 +53,7 @@ export function ActiveCalls({ calls }: Props) {
       <div className="calls-list">
         {entries.map((call) => {
           const elapsed = now - new Date(call.startedAt).getTime();
-          const timeout = getTimeoutForModel(call.model);
+          const timeout = getTimeoutForModel(call.model, modelTimeouts);
           const ratio = elapsed / timeout;
           const level = getTimeoutLevel(ratio);
           const pct = Math.min(ratio * 100, 100);

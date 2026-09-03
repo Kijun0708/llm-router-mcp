@@ -7,6 +7,8 @@
 //    consult_expert 등의 model 파라미터로 명시 요청할 때만 도달한다.
 //  - implementer만 workspace-write. 나머지 17명은 read-only.
 //    (이전에는 전원 workspace-write라 READ-ONLY 전문가도 파일을 고칠 수 있었다)
+//  - 프로바이더별 기본 모델은 아래 상수 2개(CODEX_READ / GEMINI_READ)가 단일 소스다.
+//    세대 전환 시 여기 한 줄만 바꾼다.
 
 import type { ProviderId, SandboxMode } from './services/providers/index.js';
 
@@ -16,15 +18,20 @@ export interface ExpertRuntimeDefault {
   sandbox: SandboxMode;
 }
 
-const CODEX_READ: Omit<ExpertRuntimeDefault, 'model'> & { model: string } = {
+// GPT-5.6 Terra: models_cache "Balanced agentic coding model for everyday work".
+// 2026-09-03 세대 전환. gpt-5.5는 previous-generation으로 레지스트리에 남아 있다.
+const CODEX_READ: ExpertRuntimeDefault = {
   provider: 'codex',
-  model: 'gpt-5.5',
+  model: 'gpt-5.6-terra',
   sandbox: 'read-only',
 };
 
-const GEMINI_PRO_READ: ExpertRuntimeDefault = {
+// Gemini 3.8 Flash (Medium): 2026-09-03 결정으로 Gemini 전문가 7명 전원의 기본값.
+// 이전의 "리뷰는 3.1 Pro, UI는 3.7 Flash" 분리는 폐기했다. 3.1 Pro와 3.x-high는
+// 레지스트리에 남아 있어 consult_expert의 model 오버라이드로 여전히 쓸 수 있다.
+const GEMINI_READ: ExpertRuntimeDefault = {
   provider: 'agy',
-  model: 'gemini-3.1-pro-high',
+  model: 'gemini-3.8-flash-medium',
   sandbox: 'read-only',
 };
 
@@ -42,27 +49,16 @@ export const EXPERT_RUNTIME_DEFAULTS = {
   gpt_blank_2: { ...CODEX_READ },
 
   // 유일한 쓰기 권한 전문가
-  implementer: { provider: 'codex', model: 'gpt-5.5', sandbox: 'workspace-write' },
+  implementer: { ...CODEX_READ, sandbox: 'workspace-write' },
 
   // ── Gemini (agy) ─────────────────────────────────────────────────────────
-  //
-  // codereview / momus 는 3.1 Pro 유지. 2026-08-24 실측에서 같은 코드 리뷰 과제에
-  // Pro(High)가 진짜 버그 4건으로 가장 깊었다. 리뷰는 깊이가 곧 값어치다.
-  codereview: { ...GEMINI_PRO_READ },
-  momus: { ...GEMINI_PRO_READ },
-
-  // frontend 는 3.7 Flash (High).
-  // 같은 과제에서 Pro의 60% 시간(92초 vs 162초)에 사고량은 오히려 많았고
-  // (21k vs 12k thinking), Pro가 놓친 버그도 잡았다. UI 작업은 정확한 줄번호보다
-  // 구조·제안이 중요해 이쪽 균형이 맞다.
-  frontend: { provider: 'agy', model: 'gemini-3.7-flash-high', sandbox: 'read-only' },
-
-  reality_checker: { ...GEMINI_PRO_READ },
-  gemini_blank_1: { ...GEMINI_PRO_READ },
-  debate_moderator: { ...GEMINI_PRO_READ },
-
-  // 빠른 응답용
-  gemini_blank_2: { provider: 'agy', model: 'gemini-3.6-flash-high', sandbox: 'read-only' },
+  codereview: { ...GEMINI_READ },
+  momus: { ...GEMINI_READ },
+  frontend: { ...GEMINI_READ },
+  reality_checker: { ...GEMINI_READ },
+  gemini_blank_1: { ...GEMINI_READ },
+  gemini_blank_2: { ...GEMINI_READ },
+  debate_moderator: { ...GEMINI_READ },
 } as const satisfies Record<string, ExpertRuntimeDefault>;
 
 export type ExpertId = keyof typeof EXPERT_RUNTIME_DEFAULTS;
@@ -87,11 +83,11 @@ export const DEFAULT_MODEL_FAMILIES: Record<ExpertId, string> = {
   gpt_blank_1: 'GPT',
   gpt_blank_2: 'GPT',
   implementer: 'GPT',
-  codereview: 'Gemini Pro',
+  codereview: 'Gemini Flash',
   frontend: 'Gemini Flash',
-  momus: 'Gemini Pro',
-  reality_checker: 'Gemini Pro',
-  gemini_blank_1: 'Gemini Pro',
-  debate_moderator: 'Gemini Pro',
+  momus: 'Gemini Flash',
+  reality_checker: 'Gemini Flash',
+  gemini_blank_1: 'Gemini Flash',
+  debate_moderator: 'Gemini Flash',
   gemini_blank_2: 'Gemini Flash',
 };

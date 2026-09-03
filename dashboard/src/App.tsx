@@ -60,7 +60,7 @@ export default function App() {
 
       <main className="main-grid">
         <div className="grid-area-active">
-          <ActiveCalls calls={filteredActiveCalls} />
+          <ActiveCalls calls={filteredActiveCalls} modelTimeouts={state.modelTimeouts} />
         </div>
 
         <div className="grid-area-stats">

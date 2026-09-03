@@ -14,6 +14,7 @@ const initialState: DashboardState = {
   totalCalls: 0,
   workflows: {},
   sessions: {},
+  modelTimeouts: {},
 };
 
 function reducer(state: DashboardState, event: DashboardEvent): DashboardState {

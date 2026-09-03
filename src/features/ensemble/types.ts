@@ -253,25 +253,26 @@ export const DEFAULT_PRESETS: EnsemblePreset[] = [
  * 전문가별 프로바이더 정보
  */
 export const EXPERT_PROVIDERS: Record<string, string> = {
+  // 버전 없는 라벨 — 세대 전환 때마다 여기를 고치지 않도록. 실제 슬러그는 model-defaults.ts.
   strategist: 'OpenAI (GPT)',
-  codereview: 'Google (Gemini Pro)',
-  frontend: 'Google (Gemini Pro)',
+  codereview: 'Google (Gemini Flash)',
+  frontend: 'Google (Gemini Flash)',
   metis: 'OpenAI (GPT)',
-  momus: 'Google (Gemini Pro)',
+  momus: 'Google (Gemini Flash)',
   // Specialized experts
-  security: 'OpenAI (GPT 5.5)',
-  tester: 'OpenAI (GPT 5.5)',
-  data: 'OpenAI (GPT 5.5)',
-  devops: 'OpenAI (GPT 5.5)',
-  reality_checker: 'Google (Gemini Pro)',
-  lsp_index_engineer: 'OpenAI (GPT 5.5)',
-  codereview_gpt: 'OpenAI (GPT 5.5)',
-  implementer: 'OpenAI (GPT 5.5)',
+  security: 'OpenAI (GPT)',
+  tester: 'OpenAI (GPT)',
+  data: 'OpenAI (GPT)',
+  devops: 'OpenAI (GPT)',
+  reality_checker: 'Google (Gemini Flash)',
+  lsp_index_engineer: 'OpenAI (GPT)',
+  codereview_gpt: 'OpenAI (GPT)',
+  implementer: 'OpenAI (GPT)',
   // Blank experts (GPT/Gemini only)
-  gpt_blank_1: 'OpenAI (GPT 5.5)',
-  gpt_blank_2: 'OpenAI (GPT 5.5)',
-  gemini_blank_1: 'Google (Gemini Pro)',
+  gpt_blank_1: 'OpenAI (GPT)',
+  gpt_blank_2: 'OpenAI (GPT)',
+  gemini_blank_1: 'Google (Gemini Flash)',
   gemini_blank_2: 'Google (Gemini Flash)',
   // Debate moderator
-  debate_moderator: 'Google (Gemini Pro)'
+  debate_moderator: 'Google (Gemini Flash)'
 };

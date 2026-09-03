@@ -153,6 +153,23 @@ describe('config.models', () => {
   });
 
   test('MODELS는 비어 있지 않다', () => {
-    assert.ok(Object.keys(MODELS).length >= 13);
+    assert.ok(Object.keys(MODELS).length >= 16);
+  });
+});
+
+describe('EXPERT_RUNTIME_DEFAULTS — 2026-09-03 세대 전환 결정', () => {
+  test('Gemini(agy) 전문가 7명의 기본 모델이 하나다 (gemini-3.8-flash-medium)', () => {
+    const agy = Object.entries(EXPERT_RUNTIME_DEFAULTS).filter(([, d]) => d.provider === 'agy');
+    assert.equal(agy.length, 7);
+    const models = new Set(agy.map(([, d]) => d.model));
+    assert.deepEqual([...models], ['gemini-3.8-flash-medium']);
+  });
+
+  test('GPT(codex) 전문가 11명의 기본 모델이 하나다 (GPT-5.6 계열)', () => {
+    const codex = Object.entries(EXPERT_RUNTIME_DEFAULTS).filter(([, d]) => d.provider === 'codex');
+    assert.equal(codex.length, 11);
+    const models = new Set(codex.map(([, d]) => d.model));
+    assert.equal(models.size, 1);
+    assert.match([...models][0], /^gpt-5\.6-/);
   });
 });

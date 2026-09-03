@@ -34,7 +34,7 @@ describe('buildAgyArgs', () => {
   test('--effort는 절대 넘기지 않는다', () => {
     // 레지스트리의 모든 agy 슬러그는 effort가 이름에 인코딩돼 있고
     // (-high/-low/-thinking), 그런 모델에 --effort를 주면 agy가 거절한다.
-    for (const model of ['gemini-3.1-pro-high', 'claude-opus-4-6-thinking', 'gemini-3.6-flash-low']) {
+    for (const model of ['gemini-3.8-flash-medium', 'gemini-3.1-pro-high', 'claude-opus-4-6-thinking', 'gemini-3.6-flash-low']) {
       const args = buildAgyArgs(params({ model }), '프롬프트');
       assert.equal(args.includes('--effort'), false, `${model}에 --effort가 들어갔다`);
     }
@@ -123,10 +123,11 @@ describe('buildAgyPrompt / toGoDuration', () => {
 
 describe('buildCodexArgs', () => {
   const codexParams = (over: Partial<CliCallParams> = {}) =>
-    params({ model: 'gpt-5.5', expertId: 'strategist', ...over });
+    params({ model: 'gpt-5.6-terra', expertId: 'strategist', ...over });
 
   test('--model을 반드시 전달한다 (이전에는 아예 안 넘겨서 MODEL_* env가 무의미했다)', () => {
-    assert.equal(valueOf(buildCodexArgs(codexParams(), '/tmp/out'), '--model'), 'gpt-5.5');
+    assert.equal(valueOf(buildCodexArgs(codexParams(), '/tmp/out'), '--model'), 'gpt-5.6-terra');
+    assert.equal(valueOf(buildCodexArgs(codexParams({ model: 'gpt-5.5' }), '/tmp/out'), '--model'), 'gpt-5.5');
   });
 
   test('read-only 전문가는 --sandbox read-only', () => {

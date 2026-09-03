@@ -8,7 +8,8 @@
 //
 // 사용법 (npm run build 이후):
 //   node scripts/probe-cli.js --codex
-//   node scripts/probe-cli.js --agy [--model gemini-3.1-pro-high]
+//   node scripts/probe-cli.js --agy [--model gemini-3.8-flash-medium]
+//   node scripts/probe-cli.js --codex [--model gpt-5.6-sol]
 //   node scripts/probe-cli.js --claude
 //   node scripts/probe-cli.js --all
 //   node scripts/probe-cli.js --agy --deny-probe   # 권한 거부 분류 회귀 테스트
@@ -54,7 +55,7 @@ async function loadDist() {
   };
 }
 
-const DEFAULT_MODEL = { codex: 'gpt-5.5', agy: 'gemini-3.1-pro-high', claude: 'sonnet' };
+const DEFAULT_MODEL = { codex: 'gpt-5.6-terra', agy: 'gemini-3.8-flash-medium', claude: 'sonnet' };
 
 function fmt(ms) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;

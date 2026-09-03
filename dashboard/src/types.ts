@@ -87,4 +87,6 @@ export interface DashboardState {
   totalCalls: number;
   workflows: Record<string, WorkflowInfo>;
   sessions: Record<string, SessionInfo>;
+  /** 모델 슬러그 → 타임아웃(ms). 서버 model-registry에서 스냅샷으로 온다. */
+  modelTimeouts: Record<string, number>;
 }

@@ -35,6 +35,10 @@ const MODEL_CONTEXT_LIMITS: Record<string, number> = {
   'claude-sonnet-4-5-20250929': 200000,
 
   // GPT models
+  // 2026-09-03 codex models_cache 실측 context_window
+  'gpt-5.6-sol': 272000,
+  'gpt-5.6-terra': 272000,
+  'gpt-5.6-luna': 272000,
   'gpt-5.5': 1000000,
   'gpt-4o': 128000,
   'gpt-4-turbo': 128000,

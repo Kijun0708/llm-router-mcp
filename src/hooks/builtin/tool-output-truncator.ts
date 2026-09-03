@@ -63,6 +63,9 @@ let config: TruncatorConfig = { ...DEFAULT_CONFIG };
 const MODEL_CONTEXT_LIMITS: Record<string, number> = {
   'claude-opus-4-5': 200000,
   'claude-sonnet-4-5': 200000,
+  'gpt-5.6-sol': 272000,
+  'gpt-5.6-terra': 272000,
+  'gpt-5.6-luna': 272000,
   'gpt-5.5': 1000000,
   'gpt-4o': 128000,
   'gemini-2.5-pro': 1000000,

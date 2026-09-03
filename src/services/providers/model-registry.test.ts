@@ -18,17 +18,17 @@ import {
 } from './model-registry.js';
 
 describe('MODELS — agy models 실측 목록과 일치', () => {
-  // 2026-08-07 `agy models` 출력에 실제로 존재하는 슬러그
+  // 2026-09-03 `agy models` (1.1.24) 출력에 실제로 존재하는 슬러그
   const AGY_LIVE_SLUGS = [
+    'gemini-3.8-flash-high',
+    'gemini-3.8-flash-medium',
+    'gemini-3.8-flash-low',
     'gemini-3.7-flash-high',
     'gemini-3.7-flash-medium',
     'gemini-3.7-flash-low',
     'gemini-3.6-flash-high',
     'gemini-3.6-flash-medium',
     'gemini-3.6-flash-low',
-    'gemini-3.5-flash-high',
-    'gemini-3.5-flash-medium',
-    'gemini-3.5-flash-low',
     'gemini-3.1-pro-high',
     'gemini-3.1-pro-low',
     'claude-sonnet-4-6',
@@ -59,6 +59,37 @@ describe('MODELS — agy models 실측 목록과 일치', () => {
     assert.equal(isKnownModel('gemini-3.1-pro-preview'), false);
     assert.equal(isKnownModel('gemini-3-flash-preview'), false);
   });
+
+  test('agy 1.1.24에서 사라진 gemini-3.5-flash-*는 등록되지 않았다', () => {
+    assert.equal(isKnownModel('gemini-3.5-flash-high'), false);
+    assert.equal(isKnownModel('gemini-3.5-flash-medium'), false);
+    assert.equal(isKnownModel('gemini-3.5-flash-low'), false);
+  });
+});
+
+describe('MODELS — codex models_cache 실측 목록과 일치', () => {
+  // 2026-09-03 ~/.codex/models_cache.json (codex 0.149.1, visibility=list)
+  const CODEX_LIVE_SLUGS = [
+    'gpt-5.6-sol',
+    'gpt-5.6-terra',
+    'gpt-5.6-luna',
+    'gpt-5.5',
+    'gpt-5.4',
+    'gpt-5.4-mini',
+  ];
+
+  test('등록된 codex 모델이 실측 목록의 부분집합이다', () => {
+    for (const m of listModels('codex')) {
+      assert.ok(CODEX_LIVE_SLUGS.includes(m.id), `${m.id}는 codex가 제공하지 않는 슬러그다`);
+    }
+  });
+
+  test('GPT-5.6 세 변형이 모두 등록되어 있다', () => {
+    for (const slug of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+      assert.ok(isKnownModel(slug), `미등록 슬러그: ${slug}`);
+      assert.equal(providerOf(slug), 'codex');
+    }
+  });
 });
 
 describe('타임아웃 — 이전 substring 사다리가 틀렸던 케이스', () => {
@@ -81,8 +112,14 @@ describe('타임아웃 — 이전 substring 사다리가 틀렸던 케이스', (
     }
   });
 
-  test('codex는 20분', () => {
-    assert.equal(timeoutFor('gpt-5.5'), 20 * 60 * 1000);
+  test('codex는 전부 20분', () => {
+    for (const m of listModels('codex')) {
+      assert.equal(m.timeoutMs, 20 * 60 * 1000, `${m.id}`);
+    }
+  });
+
+  test('리뷰 주력 gemini-3.8-flash-medium은 10분 이상 (5분으로 되돌리지 말 것)', () => {
+    assert.ok(timeoutFor('gemini-3.8-flash-medium') >= 10 * 60 * 1000);
   });
 });
 
@@ -100,6 +137,8 @@ describe('scarce — Claude opt-in 가드', () => {
 
   test('기본 작업용 모델은 scarce가 아니다', () => {
     assert.equal(isScarce('gpt-5.5'), false);
+    assert.equal(isScarce('gpt-5.6-terra'), false);
+    assert.equal(isScarce('gemini-3.8-flash-medium'), false);
     assert.equal(isScarce('gemini-3.1-pro-high'), false);
     assert.equal(isScarce('gemini-3.6-flash-high'), false);
   });
@@ -122,7 +161,9 @@ describe('프로바이더 매핑', () => {
 
   test('billingProviderOf가 기존 스키마 라벨을 유지한다', () => {
     assert.equal(billingProviderOf('gpt-5.5'), 'openai');
+    assert.equal(billingProviderOf('gpt-5.6-sol'), 'openai');
     assert.equal(billingProviderOf('gemini-3.1-pro-high'), 'google');
+    assert.equal(billingProviderOf('gemini-3.8-flash-medium'), 'google');
     assert.equal(billingProviderOf('opus'), 'anthropic');
     assert.equal(billingProviderOf('gpt-oss-120b-medium'), 'openai');
   });
@@ -178,7 +219,7 @@ describe('레지스트리 정합성', () => {
   });
 
   test('listModels가 프로바이더별로 필터한다', () => {
-    assert.equal(listModels('codex').length, 1);
+    assert.equal(listModels('codex').length, 4);
     assert.ok(listModels('agy').length >= 11);
     assert.equal(listModels('claude').length, 2);
     assert.equal(listModels().length, Object.keys(MODELS).length);
