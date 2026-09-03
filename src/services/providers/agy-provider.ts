@@ -78,6 +78,12 @@ export function buildAgyArgs(params: CliCallParams, promptArg: string, extraDirs
   for (const dir of [...(params.addDirs ?? []), ...extraDirs]) dirs.add(dir);
   for (const dir of dirs) args.push('--add-dir', dir);
 
+  // 구조화 출력. agy는 스키마 문자열을 argv 인라인으로 받는다 (2026-09-03 agy 1.1.24 --help).
+  // 응답 봉투의 structured_output 필드로 파싱된 객체가 온다.
+  if (params.outputSchema) {
+    args.push('--json-schema', JSON.stringify(params.outputSchema));
+  }
+
   // --effort는 의도적으로 넘기지 않는다.
   // 레지스트리의 모든 agy 슬러그는 effort가 이름에 인코딩돼 있고(-high/-low/-thinking),
   // 그런 모델에 --effort를 주면 agy가 "--effort is not supported"로 거절한다.
@@ -106,7 +112,9 @@ export class AgyCliProvider implements CliProvider {
     let promptFile: string | undefined;
     const extraDirs: string[] = [];
 
-    if (prompt.length > ARGV_PROMPT_LIMIT) {
+    // 스키마도 argv를 타므로 같은 예산에서 뺀다.
+    const schemaLen = params.outputSchema ? JSON.stringify(params.outputSchema).length : 0;
+    if (prompt.length + schemaLen > ARGV_PROMPT_LIMIT) {
       promptFile = join(tmpdir(), `agy-prompt-${randomUUID()}.md`);
       writeFileSync(promptFile, prompt, 'utf-8');
       promptArg =
@@ -163,6 +171,7 @@ export class AgyCliProvider implements CliProvider {
         model: params.model,
         usage: outcome.usage,
         durationMs: result.durationMs,
+        structured: outcome.structured,
       };
     } finally {
       if (promptFile) {

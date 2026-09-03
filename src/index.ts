@@ -26,11 +26,11 @@ import {
   consultExpertsParallelTool, consultExpertsParallelSchema, handleConsultExpertsParallel,
   categoryTaskTool, categoryTaskSchema, handleCategoryTask,
   backgroundStartTool, backgroundStartSchema, handleBackgroundStart,
-  backgroundResultTool, backgroundResultSchema, handleBackgroundResult,
+  backgroundResultTool, backgroundResultSchema, handleBackgroundResult, backgroundResultOutputShape,
   backgroundCancelTool, backgroundCancelSchema, handleBackgroundCancel,
   backgroundListTool, backgroundListSchema, handleBackgroundList,
   designWorkflowTool, designWorkflowSchema, handleDesignWorkflow,
-  reviewCodeTool, reviewCodeSchema, handleReviewCode,
+  reviewCodeTool, reviewCodeSchema, handleReviewCode, reviewCodeOutputShape,
   researchTopicTool, researchTopicSchema, handleResearchTopic,
   healthCheckTool, healthCheckSchema, handleHealthCheck,
   webSearchTool, webSearchSchema, handleWebSearch,
@@ -110,6 +110,13 @@ server.tool = ((...args: Parameters<typeof originalTool>) => {
   registeredToolCount++;
   return originalTool(...args);
 }) as typeof server.tool;
+// registerTool(outputSchema 선언 툴)도 같이 센다.
+// registerTool은 제네릭 오버로드라 Parameters<>로 튜플을 못 뽑는다 → any 스프레드.
+const originalRegisterTool = server.registerTool.bind(server) as (...args: any[]) => unknown;
+server.registerTool = ((...args: any[]) => {
+  registeredToolCount++;
+  return originalRegisterTool(...args);
+}) as typeof server.registerTool;
 
 // 도구 등록
 function registerTools() {
@@ -141,10 +148,16 @@ function registerTools() {
     (args) => handleBackgroundStart(backgroundStartSchema.parse(args))
   );
 
-  // 4. background_expert_result
-  server.tool(
+  // 4. background_expert_result — outputSchema 선언 (structuredContent로 워크플로우 구조화 결과 전달)
+  server.registerTool(
     backgroundResultTool.name,
-    backgroundResultSchema.shape,
+    {
+      title: backgroundResultTool.title,
+      description: backgroundResultTool.description,
+      inputSchema: backgroundResultSchema.shape,
+      outputSchema: backgroundResultOutputShape,
+      annotations: backgroundResultTool.annotations,
+    },
     (args) => handleBackgroundResult(backgroundResultSchema.parse(args))
   );
 
@@ -170,9 +183,15 @@ function registerTools() {
   );
 
   // 8. review_code
-  server.tool(
+  server.registerTool(
     reviewCodeTool.name,
-    (reviewCodeSchema as any)._def.schema.shape,
+    {
+      title: reviewCodeTool.title,
+      description: reviewCodeTool.description,
+      inputSchema: (reviewCodeSchema as any)._def.schema.shape,
+      outputSchema: reviewCodeOutputShape,
+      annotations: reviewCodeTool.annotations,
+    },
     (args: any) => handleReviewCode(reviewCodeSchema.parse(args))
   );
 

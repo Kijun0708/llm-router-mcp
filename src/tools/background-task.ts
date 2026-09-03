@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   startBackgroundTask,
   getTaskResult,
+  getTaskStatus,
   cancelTask,
   listTasks,
   getStats
@@ -114,6 +115,19 @@ export const backgroundResultTool = {
   }
 };
 
+/**
+ * background_expert_result의 outputSchema (MCP structuredContent).
+ * outputSchema를 선언한 툴은 isError가 아닌 모든 응답에 structuredContent가 있어야 한다
+ * (SDK가 검증한다) — 아래 세 정상 분기 전부 채운다.
+ */
+export const backgroundResultOutputShape = {
+  task_id: z.string(),
+  status: z.string(),
+  expert: z.string().optional(),
+  /** 워크플로우(review_code 등)가 남긴 구조화 결과. 없으면 생략. */
+  structured: z.unknown().optional(),
+};
+
 export function handleBackgroundResult(params: z.infer<typeof backgroundResultSchema>) {
   const result = getTaskResult(params.task_id);
 
@@ -128,11 +142,20 @@ export function handleBackgroundResult(params: z.infer<typeof backgroundResultSc
   }
 
   if (result.status === 'completed') {
-    return wrapMcpResponse(`## ✅ 작업 완료\n\n${result.result}`, {
-      expertId: result.expert,
-      toolName: 'background_expert_result',
-      isWorkflow: false,
-    });
+    const structured = getTaskStatus(params.task_id)?.structured;
+    return {
+      ...wrapMcpResponse(`## ✅ 작업 완료\n\n${result.result}`, {
+        expertId: result.expert,
+        toolName: 'background_expert_result',
+        isWorkflow: false,
+      }),
+      structuredContent: {
+        task_id: params.task_id,
+        status: 'completed',
+        expert: result.expert,
+        ...(structured !== undefined ? { structured } : {}),
+      },
+    };
   }
 
   if (result.status === 'failed') {
@@ -152,7 +175,8 @@ export function handleBackgroundResult(params: z.infer<typeof backgroundResultSc
             `- **작업 ID**: \`${params.task_id}\`\n` +
             `- **상태**: ${result.status}\n\n` +
             `잠시 후 다시 조회해주세요.`
-    }]
+    }],
+    structuredContent: { task_id: params.task_id, status: result.status, expert: result.expert },
   };
 }
 

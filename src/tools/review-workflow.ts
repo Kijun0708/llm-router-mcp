@@ -13,6 +13,81 @@ import { z } from "zod";
 import { callExpertsParallel, WorkflowCallOptions } from "../services/expert-router.js";
 import { startBackgroundWorkflow } from "../services/background-manager.js";
 import { SESSION_ID } from "../session.js";
+import { parseStructuredText, validateStructured, type JsonSchema } from "../utils/structured-output.js";
+
+// ============================================================================
+// 구조화 출력 스키마
+//
+// 세 CLI 모두 JSON Schema로 최종 응답을 강제할 수 있다(agy/claude --json-schema,
+// codex --output-schema). 리뷰 결과를 findings 배열로 받으면 관점별 표 렌더링과
+// 집계(all_findings)가 자유 텍스트 파싱 없이 가능하다. 검증 실패 시 원문으로 폴백.
+// ============================================================================
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+
+export const reviewFindingZod = z.object({
+  file: z.string(),
+  line: z.number().int(),
+  severity: z.enum(SEVERITIES),
+  title: z.string(),
+  evidence: z.string(),
+});
+
+export const reviewFindingsZod = z.object({
+  findings: z.array(reviewFindingZod),
+  summary: z.string(),
+});
+
+export type ReviewFindings = z.infer<typeof reviewFindingsZod>;
+
+/** codex(OpenAI strict)는 모든 속성이 required이고 additionalProperties:false여야 한다. */
+export const REVIEW_FINDINGS_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string', description: '파일 경로. 인라인 코드면 "inline"' },
+          line: { type: 'integer', description: '줄번호. 모르면 0' },
+          severity: { type: 'string', enum: [...SEVERITIES] },
+          title: { type: 'string', description: '한 줄 제목' },
+          evidence: { type: 'string', description: '근거: 파일:라인과 문제 코드 인용, 재현 시나리오' },
+        },
+        required: ['file', 'line', 'severity', 'title', 'evidence'],
+        additionalProperties: false,
+      },
+    },
+    summary: { type: 'string', description: '전체 총평 3~5문장' },
+  },
+  required: ['findings', 'summary'],
+  additionalProperties: false,
+};
+
+/** 프롬프트 끝에 붙이는 형식 안내. "JSON으로 답하라"는 말은 일부러 쓰지 않는다 —
+ *  agy는 모델 답변을 별도 턴에서 스키마로 변환하므로 모델이 직접 JSON을 쓰면 이중 포장된다. */
+const FINDINGS_HINT =
+  '\n\n각 지적은 file, line, severity(critical/high/medium/low), title, evidence(파일:라인과 문제 코드 인용, 재현 시나리오)를 갖추고, 마지막에 총평(summary)을 3~5문장으로 정리하세요.';
+
+const SEVERITY_ICON: Record<(typeof SEVERITIES)[number], string> = {
+  critical: '🔴', high: '🟠', medium: '🟡', low: '🟢',
+};
+
+function renderFindings(f: ReviewFindings): string {
+  if (f.findings.length === 0) return `_지적 사항 없음_\n\n${f.summary}\n`;
+  let out = `| 심각도 | 위치 | 제목 |\n|---|---|---|\n`;
+  for (const item of f.findings) {
+    const loc = item.line > 0 ? `\`${item.file}:${item.line}\`` : `\`${item.file}\``;
+    out += `| ${SEVERITY_ICON[item.severity]} ${item.severity} | ${loc} | ${item.title} |\n`;
+  }
+  out += '\n';
+  for (const [i, item] of f.findings.entries()) {
+    out += `**${i + 1}. ${item.title}** (${item.severity}, ${item.file}${item.line > 0 ? `:${item.line}` : ''})\n${item.evidence}\n\n`;
+  }
+  out += `**총평**: ${f.summary}\n`;
+  return out;
+}
 
 export const reviewCodeSchema = z.object({
   code: z.string()
@@ -177,13 +252,14 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
   }
 
   // 백그라운드 executor
-  const executor = async (): Promise<string> => {
+  const executor = async () => {
     const startTime = Date.now();
     const workflowId = `review_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const workflowOptions: WorkflowCallOptions = { workflowId, workflowType: 'review_code', callPhase: 'parallel_review', sessionId: SESSION_ID };
 
-    type ReviewCall = { expertId: string; prompt: string };
+    type ReviewCall = { expertId: string; prompt: string; extras: { outputSchema: JsonSchema } };
     const calls: ReviewCall[] = [];
+    const extras = { outputSchema: REVIEW_FINDINGS_SCHEMA };
 
     for (let i = 0; i < perspectives; i++) {
       const perspective = PERSPECTIVES[i];
@@ -191,11 +267,13 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
 
       calls.push({
         expertId: perspective.gptExpertId,
-        prompt: perspective.buildGptPrompt(targetSection, contextSection, language, focus),
+        prompt: perspective.buildGptPrompt(targetSection, contextSection, language, focus) + FINDINGS_HINT,
+        extras,
       });
       calls.push({
         expertId: perspective.geminiExpertId,
-        prompt: perspective.buildGeminiPrompt(targetSection, contextSection, language, focus),
+        prompt: perspective.buildGeminiPrompt(targetSection, contextSection, language, focus) + FINDINGS_HINT,
+        extras,
       });
     }
 
@@ -208,24 +286,46 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
 
     let output = `## 코드 리뷰 결과 (${timeStr}, ${perspectives}관점 × GPT+Gemini = ${totalAgents} 에이전트)\n\n`;
 
+    // 구조화 집계. 검증 실패한 응답은 원문으로 남기고 집계에서만 빠진다.
+    type Source = 'gpt' | 'gemini';
+    const perspectiveResults: Array<{
+      name: string;
+      gpt: ReviewFindings | null;
+      gemini: ReviewFindings | null;
+    }> = [];
+    const allFindings: Array<z.infer<typeof reviewFindingZod> & { perspective: string; source: Source; expert: string }> = [];
+    let structuredCount = 0;
+
+    const toFindings = (r: (typeof results)[number], label: string): ReviewFindings | null => {
+      const f = validateStructured(r.structured ?? parseStructuredText(r.response), reviewFindingsZod, label);
+      if (f) structuredCount++;
+      return f ?? null;
+    };
+
+    const fmtTime = (ms: number) => ms >= 60000
+      ? `${Math.floor(ms / 60000)}분 ${Math.floor((ms % 60000) / 1000)}초`
+      : `${Math.floor(ms / 1000)}초`;
+
     for (let p = 0; p < perspectives; p++) {
       const perspective = PERSPECTIVES[p];
       const gptResult = results[p * 2];
       const geminiResult = results[p * 2 + 1];
 
-      const gptMs = gptResult.latencyMs || 0;
-      const gptTime = gptMs >= 60000
-        ? `${Math.floor(gptMs / 60000)}분 ${Math.floor((gptMs % 60000) / 1000)}초`
-        : `${Math.floor(gptMs / 1000)}초`;
+      const gpt = toFindings(gptResult, `review:${perspective.name}:gpt`);
+      const gemini = toFindings(geminiResult, `review:${perspective.name}:gemini`);
+      perspectiveResults.push({ name: perspective.name, gpt, gemini });
+      for (const [source, f, r] of [['gpt', gpt, gptResult], ['gemini', gemini, geminiResult]] as const) {
+        if (!f) continue;
+        for (const item of f.findings) {
+          allFindings.push({ ...item, perspective: perspective.name, source, expert: r.actualExpert });
+        }
+      }
 
-      const geminiMs = geminiResult.latencyMs || 0;
-      const geminiTime = geminiMs >= 60000
-        ? `${Math.floor(geminiMs / 60000)}분 ${Math.floor((geminiMs % 60000) / 1000)}초`
-        : `${Math.floor(geminiMs / 1000)}초`;
+      const badge = (r: (typeof results)[number]) => r.truncated ? ' ⚠️ 출력 잘림(SUMMARY만)' : '';
 
       output += `## 관점 ${p + 1}: ${perspective.name}\n\n`;
-      output += `### ${perspective.gptLabel} (${gptTime})\n${gptResult.response}\n\n`;
-      output += `### ${perspective.geminiLabel} (${geminiTime})\n${geminiResult.response}\n\n`;
+      output += `### ${perspective.gptLabel} (${fmtTime(gptResult.latencyMs || 0)})${badge(gptResult)}\n${gpt ? renderFindings(gpt) : gptResult.response}\n\n`;
+      output += `### ${perspective.geminiLabel} (${fmtTime(geminiResult.latencyMs || 0)})${badge(geminiResult)}\n${gemini ? renderFindings(gemini) : geminiResult.response}\n\n`;
 
       if (p < perspectives - 1) {
         output += `---\n\n`;
@@ -236,8 +336,21 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
     output += `- **${perspectives}관점 × GPT+Gemini = ${totalAgents}명**의 전문가가 독립 리뷰했습니다.\n`;
     output += `- GPT와 Gemini가 **동일 관점에서 교차 검증**하여 신뢰도를 높였습니다.\n`;
     output += `- 여러 관점에서 반복 지적된 이슈를 **최우선 수정 대상**으로 판단하세요.\n`;
+    if (allFindings.length > 0) {
+      const bySeverity = SEVERITIES.map(s => `${s} ${allFindings.filter(f => f.severity === s).length}`).join(', ');
+      output += `- 구조화 집계: 지적 **${allFindings.length}건** (${bySeverity}), 구조화 응답 ${structuredCount}/${results.length}.\n`;
+    }
 
-    return output;
+    return {
+      text: output,
+      structured: {
+        perspectives: perspectiveResults,
+        all_findings: allFindings,
+        agents: totalAgents,
+        structured_responses: structuredCount,
+        duration_ms: totalMs,
+      },
+    };
   };
 
   // 백그라운드로 시작, task_id 즉시 반환
@@ -254,5 +367,13 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
         + `- **대상**: ${targetDesc}\n\n`
         + `결과 확인: \`background_expert_result({ task_id: "${task.id}" })\``,
     }],
+    structuredContent: { task_id: task.id, perspectives, agents: totalAgents },
   };
 }
+
+/** review_code 시작 응답의 outputSchema (MCP structuredContent). */
+export const reviewCodeOutputShape = {
+  task_id: z.string(),
+  perspectives: z.number().int(),
+  agents: z.number().int(),
+};

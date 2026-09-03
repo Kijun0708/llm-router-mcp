@@ -14,11 +14,12 @@
 import { randomUUID } from 'crypto';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { existsSync, readFileSync, unlinkSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { CliProviderError, type CliProvider, type CliCallParams, type CliCallResult } from './types.js';
 import { spawnCli } from './cli-spawner.js';
 import { scanCodexNdjson } from './codex-parse.js';
 import { classifyErrorText } from '../../utils/errors.js';
+import { parseStructuredText } from '../../utils/structured-output.js';
 import { logger } from '../../utils/logger.js';
 import { config } from '../../config.js';
 
@@ -28,7 +29,12 @@ export function buildCodexPrompt(params: CliCallParams): string {
   return `[System Instructions]\n${params.systemPrompt}\n\n[Task]\n${params.prompt}`;
 }
 
-export function buildCodexArgs(params: CliCallParams, outFile: string): string[] {
+/**
+ * @param schemaFile 구조화 출력용 JSON Schema 파일 경로. codex는 인라인이 아니라
+ *   `--output-schema <FILE>`로만 받는다 (2026-09-03 codex 0.149.1 --help).
+ *   최종 메시지(-o 파일)의 shape을 강제하므로 -o 파일 내용이 곧 JSON 문자열이 된다.
+ */
+export function buildCodexArgs(params: CliCallParams, outFile: string, schemaFile?: string): string[] {
   const args: string[] = [
     'exec', '-',              // 프롬프트는 stdin (긴 프롬프트/특수문자 안전)
     '--json',
@@ -56,6 +62,10 @@ export function buildCodexArgs(params: CliCallParams, outFile: string): string[]
     args.push('-i', img);
   }
 
+  if (schemaFile) {
+    args.push('--output-schema', schemaFile);
+  }
+
   // --strict-config는 붙이지 않는다: 사용자 config.toml의 deprecated 키가 치명적이 된다.
   // --ignore-user-config도 붙이지 않는다: 인증/프로필이 날아간다.
 
@@ -69,7 +79,14 @@ export class CodexCliProvider implements CliProvider {
     const cliPath = config.cli.codexPath;
     const prompt = buildCodexPrompt(params);
     const outFile = join(tmpdir(), `codex-out-${randomUUID()}.txt`);
-    const args = buildCodexArgs(params, outFile);
+
+    let schemaFile: string | undefined;
+    if (params.outputSchema) {
+      schemaFile = join(tmpdir(), `codex-schema-${randomUUID()}.json`);
+      writeFileSync(schemaFile, JSON.stringify(params.outputSchema), 'utf-8');
+    }
+
+    const args = buildCodexArgs(params, outFile, schemaFile);
 
     logger.debug(
       { provider: this.id, model: params.model, expertId: params.expertId, sandbox: params.sandbox, promptLength: prompt.length },
@@ -136,12 +153,17 @@ export class CodexCliProvider implements CliProvider {
         model: params.model,
         usage: scan.usage,
         durationMs: result.durationMs,
+        // --output-schema를 줬으면 최종 메시지가 JSON이다. 아니면 undefined.
+        structured: params.outputSchema ? parseStructuredText(content) : undefined,
       };
     } finally {
-      try {
-        if (existsSync(outFile)) unlinkSync(outFile);
-      } catch (err) {
-        logger.warn({ outFile, err: (err as Error).message }, 'Failed to clean up codex output file');
+      for (const f of [outFile, schemaFile]) {
+        if (!f) continue;
+        try {
+          if (existsSync(f)) unlinkSync(f);
+        } catch (err) {
+          logger.warn({ file: f, err: (err as Error).message }, 'Failed to clean up codex temp file');
+        }
       }
     }
   }

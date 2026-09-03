@@ -74,6 +74,8 @@ export interface ParticipantResponse {
   fellBack: boolean;
   weight: number;
   error?: string;
+  /** outputSchema 호출의 구조화 결과 (vote 전략의 {choice, reason} 등). */
+  structured?: unknown;
 }
 
 /**
@@ -84,6 +86,8 @@ export interface VoteResult {
   votes: number;
   percentage: number;
   voters: string[];
+  /** 구조화 응답에서 얻은 투표 이유. 자유 텍스트 폴백 시 비어 있을 수 있다. */
+  reasons?: Array<{ expert: string; reason: string }>;
 }
 
 /**

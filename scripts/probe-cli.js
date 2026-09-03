@@ -13,6 +13,7 @@
 //   node scripts/probe-cli.js --claude
 //   node scripts/probe-cli.js --all
 //   node scripts/probe-cli.js --agy --deny-probe   # 권한 거부 분류 회귀 테스트
+//   node scripts/probe-cli.js --all --schema --dump # 구조화 출력(--json-schema) + 원문 덤프
 
 import { pathToFileURL } from 'url';
 import { dirname, join } from 'path';
@@ -26,7 +27,7 @@ const PROBE_PROMPT = 'Reply with exactly this one word and nothing else: PROBE_O
 const EXPECTED = 'PROBE_OK';
 
 function parseArgs(argv) {
-  const args = { targets: [], model: undefined, denyProbe: false };
+  const args = { targets: [], model: undefined, denyProbe: false, schema: false, dump: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--all') args.targets = ['codex', 'agy', 'claude'];
@@ -35,9 +36,25 @@ function parseArgs(argv) {
     else if (a === '--claude') args.targets.push('claude');
     else if (a === '--model') args.model = argv[++i];
     else if (a === '--deny-probe') args.denyProbe = true;
+    else if (a === '--schema') args.schema = true;   // 구조화 출력(--json-schema/--output-schema) 프로브
+    else if (a === '--dump') args.dump = true;       // rawOutput을 stderr에 덤프 (테스트 픽스처 채취용)
   }
   return args;
 }
+
+/**
+ * --schema 프로브에 쓰는 스키마와 기대값.
+ * 프롬프트에 "JSON으로 답하라"고 쓰면 안 된다 — agy는 모델 답변을 받은 뒤 별도 턴에서
+ * 스키마에 맞게 변환하므로(num_turns=2 실측), 모델이 직접 JSON을 쓰면 그 문자열이
+ * answer 필드에 통째로 들어간다(이중 포장). 내용만 말하고 형태는 스키마에 맡긴다.
+ */
+const SCHEMA_PROMPT = 'Your answer is exactly the word PROBE_OK. Nothing else.';
+const SCHEMA = {
+  type: 'object',
+  properties: { answer: { type: 'string' } },
+  required: ['answer'],
+  additionalProperties: false,
+};
 
 async function loadDist() {
   if (!existsSync(join(DIST, 'index.js'))) {
@@ -97,6 +114,59 @@ async function probe(mods, providerId, modelOverride) {
       error: content === EXPECTED ? undefined : `기대 "${EXPECTED}", 실제 "${content.slice(0, 120)}"`,
     };
   } catch (err) {
+    return {
+      providerId,
+      model,
+      ok: false,
+      durationMs: Date.now() - started,
+      error: `${err?.kind ? `[${err.kind}] ` : ''}${err?.message ?? String(err)}`,
+    };
+  }
+}
+
+/**
+ * 구조화 출력 프로브. outputSchema를 주고 result.structured.answer === 'PROBE_OK' 인지 본다.
+ * --dump 를 함께 주면 rawOutput을 stderr에 찍어 파서 테스트 픽스처로 쓸 수 있다.
+ */
+async function schemaProbe(mods, providerId, modelOverride, dump) {
+  const model = modelOverride || DEFAULT_MODEL[providerId];
+  const spec = mods.providers.MODELS[model];
+  if (!spec) return { providerId, model, ok: false, error: `미등록 모델: ${model}` };
+  if (spec.provider !== providerId) return { providerId, model, ok: false, error: `${model}은 ${spec.provider} 소속입니다` };
+
+  const provider = mods.registry.providerFor(providerId);
+  const started = Date.now();
+  try {
+    const result = await provider.call({
+      prompt: SCHEMA_PROMPT,
+      systemPrompt: 'You are a terse probe responder. Output nothing but what is asked.',
+      model,
+      timeoutMs: Math.min(spec.timeoutMs, 240_000),
+      sandbox: 'read-only',
+      workspaceDir: process.cwd(),
+      expertId: 'schema-probe',
+      outputSchema: SCHEMA,
+    });
+    if (dump) {
+      process.stderr.write(`\n──── rawOutput (${providerId}/${model}) ────\n${result.rawOutput}\n──── end ────\n`);
+    }
+    const answer = result.structured && typeof result.structured === 'object'
+      ? result.structured.answer
+      : undefined;
+    const ok = answer === EXPECTED;
+    return {
+      providerId,
+      model: result.model,
+      ok,
+      usage: result.usage,
+      durationMs: Date.now() - started,
+      note: `structured=${JSON.stringify(result.structured)?.slice(0, 120)} content=${JSON.stringify(result.content.slice(0, 80))}`,
+      error: ok ? undefined : `structured.answer 가 "${EXPECTED}" 가 아님`,
+    };
+  } catch (err) {
+    if (dump && err?.raw) {
+      process.stderr.write(`\n──── rawOutput on error (${providerId}/${model}) ────\n${err.raw}\n──── end ────\n`);
+    }
     return {
       providerId,
       model,
@@ -200,8 +270,13 @@ async function main() {
   const results = [];
 
   for (const target of args.targets) {
-    process.stderr.write(`▶ ${target} 프로브 중...\n`);
-    results.push(await probe(mods, target, args.model));
+    if (args.schema) {
+      process.stderr.write(`▶ ${target} 구조화 출력 프로브 중...\n`);
+      results.push(await schemaProbe(mods, target, args.model, args.dump));
+    } else {
+      process.stderr.write(`▶ ${target} 프로브 중...\n`);
+      results.push(await probe(mods, target, args.model));
+    }
   }
 
   if (args.denyProbe) {

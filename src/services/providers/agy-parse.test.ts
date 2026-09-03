@@ -169,3 +169,28 @@ describe('classifyAgy', () => {
     assert.equal(out.kind, 'unknown');
   });
 });
+
+// ── 구조화 출력 (2026-09-03 agy 1.1.24 실측) ───────────────────────────────
+
+describe('classifyAgy — --json-schema 구조화 출력', () => {
+  /**
+   * agy --print "Your answer is exactly the word PROBE_OK." --json-schema '{"type":"object",...}'
+   * 모델 답변 뒤에 agy가 별도 턴(num_turns=2)으로 스키마에 맞춘 structured_output을 붙인다.
+   */
+  const STRUCTURED = JSON.stringify({ conversation_id: "b50a7190-9f6c-446e-96e6-9395e74fa27d", status: "SUCCESS", response: "PROBE_OK\n{\"answer\":\"PROBE_OK\",\"toolAction\":\"Finish task\",\"toolSummary\":\"Complete probe task\"}\n", duration_seconds: 3.4226101, num_turns: 2, structured_output: { answer: "PROBE_OK" }, json_schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false }, usage: { input_tokens: 29609, output_tokens: 92, thinking_tokens: 54, cache_read_tokens: 0, total_tokens: 29701 } });
+
+  test('structured_output을 structured로 넘긴다', () => {
+    const { envelope, preamble } = parseAgyStdout(STRUCTURED);
+    const outcome = classifyAgy(envelope, preamble, 0, '');
+    assert.ok(outcome.ok);
+    assert.deepEqual(outcome.structured, { answer: 'PROBE_OK' });
+    assert.ok(outcome.content.startsWith('PROBE_OK'));
+  });
+
+  test('스키마 없는 봉투는 structured가 undefined', () => {
+    const { envelope, preamble } = parseAgyStdout(SUCCESS);
+    const outcome = classifyAgy(envelope, preamble, 0, '');
+    assert.ok(outcome.ok);
+    assert.equal(outcome.structured, undefined);
+  });
+});

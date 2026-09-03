@@ -395,9 +395,12 @@ export function startBackgroundTask(
  * 커스텀 비동기 함수를 백그라운드에서 실행
  * 토론, 워크플로우 등 복잡한 작업용
  */
+/** 워크플로우가 돌려주는 결과. 문자열이거나, 텍스트 + 구조화 결과. */
+export type WorkflowOutcome = string | { text: string; structured?: unknown };
+
 export function startBackgroundWorkflow(
   workflowName: string,
-  executor: () => Promise<string>,
+  executor: () => Promise<WorkflowOutcome>,
   taskId?: string
 ): BackgroundTask {
   const id = taskId || crypto.randomUUID();
@@ -416,11 +419,14 @@ export function startBackgroundWorkflow(
 
   // 즉시 백그라운드에서 실행
   executor()
-    .then((result) => {
+    .then((outcome) => {
+      const result = typeof outcome === 'string' ? outcome : outcome.text;
+      const structured = typeof outcome === 'string' ? undefined : outcome.structured;
       const updatedTask: BackgroundTask = {
         ...task,
         status: 'completed',
         result,
+        structured,
         completedAt: new Date()
       };
       tasks.set(id, updatedTask);

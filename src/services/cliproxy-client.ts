@@ -9,6 +9,8 @@ import { getCached, setCache, fingerprintReferencedFiles } from '../utils/cache.
 import { markRateLimited, isCurrentlyLimited } from '../utils/rate-limit.js';
 import { ERROR_POLICY, kindOf, type ErrorKind } from '../utils/errors.js';
 import { withRetry } from '../utils/retry.js';
+import { withSchemaFallback, type JsonSchema } from '../utils/structured-output.js';
+import { createHash } from 'crypto';
 import {
   runModelChain,
   composeChain,
@@ -192,6 +194,14 @@ export interface CallExpertOptions {
   model?: string;
   /** CLI 작업 루트. 기본 process.cwd(). */
   workspaceDir?: string;
+  /**
+   * 최종 응답을 강제할 JSON Schema. 프로바이더가 CLI 옵션으로 전달하고, 결과는
+   * ExpertResponse.structured로 온다. CLI가 스키마를 거부(bad_request)하면 스키마 없이
+   * 1회 재실행한다 (withSchemaFallback).
+   */
+  outputSchema?: JsonSchema;
+  /** agy 지속 세션 키 (파일럿). 같은 키의 연속 호출이 한 프로세스를 공유한다. */
+  sessionKey?: string;
 }
 
 /** 전문가 + 요청 모델 → 실행할 모델 체인. */
@@ -238,10 +248,15 @@ export async function callExpert(
   //    cacheContext는 캐시 키에만 쓰이고 실제 프롬프트에는 들어가지 않는다.
   const cacheCwd = workspaceDir ?? process.cwd();
   const fileFingerprint = fingerprintReferencedFiles(`${prompt}\n${context ?? ''}`, cacheCwd);
+  //    c) 출력 스키마. 같은 프롬프트라도 스키마 유무/내용이 다르면 답의 형태가 다르다.
+  const schemaTag = options.outputSchema
+    ? `[schema:${createHash('sha256').update(JSON.stringify(options.outputSchema)).digest('hex').slice(0, 12)}]`
+    : '';
   const cacheContext = [
     context ?? '',
     `[chain:${chain.map(s => `${s.provider}/${s.model}`).join(',')}]`,
     fileFingerprint ? `[files:${fileFingerprint}]` : '',
+    schemaTag,
   ].join('\n');
 
   if (!skipCache && !imagePath) {
@@ -249,6 +264,7 @@ export async function callExpert(
     if (cached) {
       return {
         response: cached.response,
+        structured: cached.structured,
         actualExpert: expert.id,
         fellBack: false,
         cached: true,
@@ -284,7 +300,7 @@ export async function callExpert(
 
   const cwd = workspaceDir ?? process.cwd();
 
-  const buildParams = (step: ChainStep): CliCallParams => ({
+  const buildParams = (step: ChainStep, outputSchema?: JsonSchema): CliCallParams => ({
     prompt: effectivePrompt,
     systemPrompt: effectiveSystemPrompt,
     model: step.model,
@@ -293,37 +309,45 @@ export async function callExpert(
     workspaceDir: cwd,
     imagePaths: step.provider === 'codex' ? imagePaths : undefined,
     expertId: expert.id,
+    outputSchema,
   });
 
   expertLogger.debug({
     chain,
     sandbox: expert.sandbox,
     promptLength: effectivePrompt.length,
+    structured: Boolean(options.outputSchema),
   }, 'Calling CLI provider chain');
 
   // 4. CLI 호출.
   //    동시성 제어는 runModelChain 안에서 스텝 단위로 잡는다 — 예전처럼 체인 바깥에서
   //    하나를 붙들면 멈춘 호출이 다른 모델의 슬롯까지 점유한다.
-  const chainResult = await withRetry(
-    async () => {
-      const result = await runModelChain(chain, buildParams, {
-        expertId: expert.id,
-        providerConcurrency: config.concurrency.byProvider,
-      });
+  //    스키마 거부(bad_request)는 폴백 정책상 요청 사망이므로 여기서 스키마 없이 1회
+  //    재실행한다. 프로바이더는 여전히 1회 실행만 한다.
+  const chainResult = await withSchemaFallback(
+    options.outputSchema,
+    (schema) => withRetry(
+      async () => {
+        const result = await runModelChain(chain, step => buildParams(step, schema), {
+          expertId: expert.id,
+          providerConcurrency: config.concurrency.byProvider,
+        });
 
-      if (result.content.length > MAX_RESPONSE_SIZE) {
-        throw new Error(
-          `Response too large (${Math.round(result.content.length / 1024 / 1024)}MB). ` +
-          `Maximum allowed: ${MAX_RESPONSE_SIZE / 1024 / 1024}MB`
-        );
+        if (result.content.length > MAX_RESPONSE_SIZE) {
+          throw new Error(
+            `Response too large (${Math.round(result.content.length / 1024 / 1024)}MB). ` +
+            `Maximum allowed: ${MAX_RESPONSE_SIZE / 1024 / 1024}MB`
+          );
+        }
+
+        return result;
+      },
+      {
+        maxRetries: config.retry.maxRetries,
+        shouldRetry: (error) => ERROR_POLICY[kindOf(error)].retrySameModel,
       }
-
-      return result;
-    },
-    {
-      maxRetries: config.retry.maxRetries,
-      shouldRetry: (error) => ERROR_POLICY[kindOf(error)].retrySameModel,
-    }
+    ),
+    expert.id
   ).catch((error: unknown) => {
     const classified = toLegacyError(error, expert.id, expert.model, expert.timeoutMs ?? timeoutFor(expert.model));
     expertLogger.error({
@@ -340,7 +364,7 @@ export async function callExpert(
 
   // 5. 캐시 저장 (CLI 모드에서는 toolCalls가 없으므로 항상 캐시 가능)
   if (content) {
-    setCache(expert.id, prompt, content, cacheContext);
+    setCache(expert.id, prompt, content, cacheContext, chainResult.structured);
   }
 
   expertLogger.info({
@@ -360,6 +384,8 @@ export async function callExpert(
     actualModel: chainResult.model,
     reportedModel: chainResult.reportedModel,
     usage: chainResult.usage,
+    structured: chainResult.structured,
+    truncated: chainResult.truncated,
     // CLI 모드에서는 tool_calls 미지원 → 항상 undefined
     toolCalls: undefined,
     finishReason: "stop",

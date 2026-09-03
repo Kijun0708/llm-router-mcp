@@ -11,6 +11,8 @@ interface CacheEntry {
   response: string;
   expertId: string;
   timestamp: Date;
+  /** outputSchema 호출의 구조화 결과. 캐시 히트 시 같이 돌려준다. */
+  structured?: unknown;
 }
 
 const cache = new LRUCache<string, CacheEntry>({
@@ -103,12 +105,19 @@ export function getCached(expertId: string, prompt: string, context?: string): C
   return entry || null;
 }
 
-export function setCache(expertId: string, prompt: string, response: string, context?: string): void {
+export function setCache(
+  expertId: string,
+  prompt: string,
+  response: string,
+  context?: string,
+  structured?: unknown
+): void {
   if (!config.cache.enabled) return;
 
   const key = generateCacheKey(expertId, prompt, context);
   cache.set(key, {
     response,
+    structured,
     expertId,
     timestamp: new Date()
   });

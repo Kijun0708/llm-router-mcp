@@ -4,6 +4,73 @@ import { startBackgroundWorkflow } from '../services/background-manager.js';
 import { callExpertWithFallback, WorkflowCallOptions } from '../services/expert-router.js';
 import { SESSION_ID } from '../session.js';
 import { logger } from '../utils/logger.js';
+import { parseStructuredText, validateStructured, type JsonSchema } from '../utils/structured-output.js';
+
+// ── 구조화 출력 스키마 ──────────────────────────────────────────────────────
+// 페르소나 설계는 예전에 자유 텍스트에서 JSON 배열을 긁어내다 실패하면 기본 페르소나로
+// 조용히 떨어졌다. 최종 판정은 자유 텍스트 그대로였다. 둘 다 스키마로 강제한다.
+// 배열을 최상위로 두지 않고 객체로 감싼다 (codex strict 스키마는 최상위 object 요구).
+
+const PERSONA_DESIGN_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    personas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          expert_id: { type: 'string' },
+          persona: { type: 'string' },
+          focus: { type: 'string' },
+        },
+        required: ['expert_id', 'persona', 'focus'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['personas'],
+  additionalProperties: false,
+};
+
+const DEBATE_VERDICT_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    conclusion: { type: 'string', description: '최종 결론' },
+    most_persuasive: {
+      type: 'object',
+      properties: {
+        participant: { type: 'string', description: '가장 설득력 있던 참가자(페르소나 라벨)' },
+        reason: { type: 'string' },
+      },
+      required: ['participant', 'reason'],
+      additionalProperties: false,
+    },
+    open_issues: { type: 'array', items: { type: 'string' }, description: '남은 쟁점과 조건부 판단' },
+    recommendations: { type: 'array', items: { type: 'string' }, description: '실행 가능한 권고' },
+  },
+  required: ['conclusion', 'most_persuasive', 'open_issues', 'recommendations'],
+  additionalProperties: false,
+};
+
+const debateVerdictZod = z.object({
+  conclusion: z.string(),
+  most_persuasive: z.object({ participant: z.string(), reason: z.string() }),
+  open_issues: z.array(z.string()),
+  recommendations: z.array(z.string()),
+});
+export type DebateVerdict = z.infer<typeof debateVerdictZod>;
+
+function renderVerdict(v: DebateVerdict): string {
+  let out = `**결론**\n\n${v.conclusion}\n\n`;
+  out += `**가장 설득력 있던 관점**: ${v.most_persuasive.participant}\n${v.most_persuasive.reason}\n\n`;
+  if (v.open_issues.length > 0) {
+    out += `**남은 쟁점**\n${v.open_issues.map(i => `- ${i}`).join('\n')}\n\n`;
+  }
+  if (v.recommendations.length > 0) {
+    out += `**권고**\n${v.recommendations.map((r, i) => `${i + 1}. ${r}`).join('\n')}\n`;
+  }
+  return out;
+}
 
 const BLANK_EXPERT_IDS = [
   'gpt_blank_1',
@@ -157,8 +224,7 @@ async function resolveParticipants(params: ModeratedDebateParams, workflowOption
     '요청:',
     '1. 각 expert_id에 대해 서로 다른 관점을 대표하는 페르소나를 배정하세요.',
     '2. persona는 역할 이름, focus는 그 역할의 핵심 판단 기준입니다.',
-    '3. 반드시 아래 JSON 배열만 반환하세요.',
-    '[{"expert_id":"gpt_blank_1","persona":"...","focus":"..."}]'
+    `3. 결과는 personas 목록으로, 각 항목에 expert_id, persona, focus를 채우세요. expert_id는 위 목록의 값만 쓰세요.`
   ].filter(Boolean).join('\n\n');
 
   const personaDesignOptions: WorkflowCallOptions | undefined = workflowOptions
@@ -166,9 +232,14 @@ async function resolveParticipants(params: ModeratedDebateParams, workflowOption
     : undefined;
 
   try {
-    const result = await callExpertWithFallback('debate_moderator', prompt, undefined, params.skip_cache ?? false, undefined, false, personaDesignOptions);
-    const parsed = JSON.parse(extractJsonBlock(result.response));
-    const personas = z.array(autoPersonaSchema).length(count).parse(parsed);
+    const result = await callExpertWithFallback(
+      'debate_moderator', prompt, undefined, params.skip_cache ?? false, undefined, false,
+      personaDesignOptions, undefined, { outputSchema: PERSONA_DESIGN_SCHEMA }
+    );
+    // 구조화 결과 우선. 없으면 옛 방식(응답에서 JSON 배열 긁기)으로 폴백.
+    const raw = result.structured ?? parseStructuredText(result.response) ?? JSON.parse(extractJsonBlock(result.response));
+    const list = Array.isArray(raw) ? raw : (raw as { personas?: unknown })?.personas;
+    const personas = z.array(autoPersonaSchema).length(count).parse(list);
     return {
       participants: personas.map((item) => ({
         expertId: item.expert_id,
@@ -325,7 +396,7 @@ async function buildFinalSummary(
   context?: string,
   skipCache: boolean = false,
   workflowOptions?: WorkflowCallOptions
-): Promise<string> {
+): Promise<{ text: string; verdict?: DebateVerdict }> {
   const prompt = [
     '[중재자 역할: 최종 토론 정리]',
     `안건: ${agenda}`,
@@ -337,21 +408,34 @@ async function buildFinalSummary(
     '후속 라운드 응답:',
     followUpRounds.map((round) => `## ${round.round}차 응답\n\n${round.responses.map((response) => `### ${response.personaLabel}\n${response.response}`).join('\n\n')}`).join('\n\n'),
     '요청:',
-    '1. 최종 결론을 먼저 제시하세요.',
-    '2. 어떤 관점이 가장 설득력 있었는지 이유와 함께 설명하세요.',
-    '3. 남은 쟁점과 조건부 판단을 정리하세요.',
-    '4. 결과는 실행 가능한 권고 중심으로 작성하세요.'
+    '1. 최종 결론(conclusion)을 먼저 제시하세요.',
+    '2. 어떤 관점이 가장 설득력 있었는지(most_persuasive) 이유와 함께 설명하세요.',
+    '3. 남은 쟁점과 조건부 판단(open_issues)을 정리하세요.',
+    '4. 실행 가능한 권고(recommendations)를 항목별로 작성하세요.'
   ].filter(Boolean).join('\n\n');
 
   const summaryOptions: WorkflowCallOptions | undefined = workflowOptions
     ? { ...workflowOptions, callPhase: 'final_summary' }
     : undefined;
 
-  const result = await callExpertWithFallback('debate_moderator', prompt, undefined, skipCache, undefined, false, summaryOptions);
-  return result.response;
+  const result = await callExpertWithFallback(
+    'debate_moderator', prompt, undefined, skipCache, undefined, false,
+    summaryOptions, undefined, { outputSchema: DEBATE_VERDICT_SCHEMA }
+  );
+  const verdict = validateStructured(
+    result.structured ?? parseStructuredText(result.response),
+    debateVerdictZod,
+    'debate:verdict'
+  );
+  return verdict
+    ? { text: renderVerdict(verdict), verdict }
+    : { text: result.response };
 }
 
-async function executeModeratedDebate(params: ModeratedDebateParams, debateId: string): Promise<string> {
+async function executeModeratedDebate(
+  params: ModeratedDebateParams,
+  debateId: string
+): Promise<{ text: string; structured: Record<string, unknown> }> {
   const startedAt = Date.now();
   const workflowOptions: WorkflowCallOptions = { workflowId: debateId, workflowType: 'moderated_debate', sessionId: SESSION_ID };
   const resolved = await resolveParticipants(params, workflowOptions);
@@ -439,7 +523,7 @@ async function executeModeratedDebate(params: ModeratedDebateParams, debateId: s
   response += `**실패 수**: ${failedCount}\n`;
   response += `**소요 시간**: ${totalLatencyMs}ms\n\n`;
   response += '### 최종 정리\n\n';
-  response += `${finalSummary}\n\n`;
+  response += `${finalSummary.text}\n\n`;
 
   if (params.include_transcript ?? true) {
     if (resolved.autoAssigned) {
@@ -472,7 +556,19 @@ async function executeModeratedDebate(params: ModeratedDebateParams, debateId: s
     }
   }
 
-  return response;
+  return {
+    text: response,
+    structured: {
+      verdict: finalSummary.verdict ?? null,
+      participants: participants.map((p) => ({ expert_id: p.expertId, persona: p.persona ?? null, focus: p.focus ?? null })),
+      rounds: [
+        { round: 1, successes: roundOneSuccesses.length },
+        ...followUpRounds.map((r) => ({ round: r.round, successes: r.responses.filter((x) => x.response).length })),
+      ],
+      failed_count: failedCount,
+      duration_ms: totalLatencyMs,
+    },
+  };
 }
 
 export function handleModeratedDebate(params: ModeratedDebateParams): { content: Array<{ type: 'text'; text: string }> } {

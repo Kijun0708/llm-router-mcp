@@ -31,6 +31,8 @@ export interface AgyEnvelope {
   duration_seconds: number;
   num_turns: number;
   usage: AgyUsage;
+  /** --json-schema를 줬을 때 스키마에 맞춰 파싱된 객체 (agy 1.1.24 headless 문서). */
+  structured_output?: unknown;
 }
 
 function isEnvelope(value: unknown): value is AgyEnvelope {
@@ -157,5 +159,6 @@ export function classifyAgy(
     ok: true,
     content: envelope.response.trim(),
     usage: toTokenUsage(envelope.usage),
+    structured: envelope.structured_output,
   };
 }

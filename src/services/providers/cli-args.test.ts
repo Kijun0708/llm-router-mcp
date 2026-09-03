@@ -97,6 +97,12 @@ describe('buildAgyArgs', () => {
   test('프롬프트가 argv 첫 값으로 들어간다', () => {
     assert.equal(valueOf(buildAgyArgs(params(), '내 프롬프트'), '--print'), '내 프롬프트');
   });
+
+  test('outputSchema는 --json-schema 인라인 JSON으로, 없으면 플래그도 없다', () => {
+    const schema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] };
+    assert.equal(valueOf(buildAgyArgs(params({ outputSchema: schema }), 'p'), '--json-schema'), JSON.stringify(schema));
+    assert.equal(buildAgyArgs(params(), 'p').includes('--json-schema'), false);
+  });
 });
 
 describe('buildAgyPrompt / toGoDuration', () => {
@@ -178,6 +184,11 @@ describe('buildCodexArgs', () => {
     assert.deepEqual(imgs, ['./a.png', './b.png']);
   });
 
+  test('outputSchema는 --output-schema <파일>로만 (인라인 불가), 없으면 플래그도 없다', () => {
+    assert.equal(valueOf(buildCodexArgs(codexParams(), '/tmp/out', '/tmp/schema.json'), '--output-schema'), '/tmp/schema.json');
+    assert.equal(buildCodexArgs(codexParams(), '/tmp/out').includes('--output-schema'), false);
+  });
+
   test('reasoning effort는 -c 설정으로 (CLI 플래그가 없다)', () => {
     const args = buildCodexArgs(codexParams(), '/tmp/out');
     const ci = args.indexOf('-c');
@@ -243,5 +254,11 @@ describe('buildClaudeArgs', () => {
 
   test('--model을 반드시 전달한다', () => {
     assert.equal(valueOf(buildClaudeArgs(claudeParams(), 1), '--model'), 'opus');
+  });
+
+  test('outputSchema는 --json-schema 인라인 JSON으로, 없으면 플래그도 없다', () => {
+    const schema = { type: 'object', properties: { answer: { type: 'string' } } };
+    assert.equal(valueOf(buildClaudeArgs(claudeParams({ outputSchema: schema }), 1), '--json-schema'), JSON.stringify(schema));
+    assert.equal(buildClaudeArgs(claudeParams(), 1).includes('--json-schema'), false);
   });
 });

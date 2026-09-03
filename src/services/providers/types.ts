@@ -30,6 +30,11 @@ export interface CliCallParams {
   imagePaths?: string[];
   /** 로깅 전용. */
   expertId?: string;
+  /**
+   * 최종 응답을 강제할 JSON Schema. agy/claude는 `--json-schema` 인라인,
+   * codex는 `--output-schema <임시파일>`로 전달된다. 결과는 CliCallResult.structured.
+   */
+  outputSchema?: Record<string, unknown>;
 }
 
 export interface TokenUsage {
@@ -73,6 +78,10 @@ export interface CliCallResult {
   reportedModel?: string;
   usage?: TokenUsage;
   durationMs: number;
+  /** outputSchema를 줬을 때 CLI가 돌려준 파싱된 객체. 없으면 undefined (자유 텍스트만). */
+  structured?: unknown;
+  /** 출력이 잘려 <SUMMARY> 블록만 복구했을 때 true. */
+  truncated?: boolean;
 }
 
 /**
@@ -86,5 +95,5 @@ export interface CliProvider {
 
 /** 파서가 프로바이더에 돌려주는 판정 결과. */
 export type ParseOutcome =
-  | { ok: true; content: string; usage?: TokenUsage }
+  | { ok: true; content: string; usage?: TokenUsage; structured?: unknown }
   | { ok: false; kind: ErrorKind; message: string };

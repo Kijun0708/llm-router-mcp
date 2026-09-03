@@ -36,6 +36,8 @@ export interface ClaudeEnvelope {
   modelUsage?: Record<string, unknown>;
   permission_denials?: unknown[];
   error?: string;
+  /** --json-schema를 줬을 때 파싱된 객체. 필드명은 프로브 실측으로 확정한다. */
+  structured_output?: unknown;
 }
 
 function isEnvelope(value: unknown): value is ClaudeEnvelope {
@@ -140,7 +142,13 @@ export function classifyClaude(
     };
   }
 
-  const content = (envelope.result ?? '').trim();
+  let content = (envelope.result ?? '').trim();
+
+  // --json-schema를 주면 result는 빈 문자열이고 structured_output에만 답이 온다
+  // (2026-09-03 Claude Code 2.1.132 실측). 텍스트 소비자를 위해 JSON 직렬화를 content로 삼는다.
+  if (content === '' && envelope.structured_output !== undefined) {
+    content = JSON.stringify(envelope.structured_output);
+  }
 
   if (content === '') {
     const denials = envelope.permission_denials ?? [];
@@ -164,6 +172,7 @@ export function classifyClaude(
     ok: true,
     content,
     usage: toTokenUsage(envelope.usage, envelope.total_cost_usd),
+    structured: envelope.structured_output,
   };
 }
 

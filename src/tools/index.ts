@@ -5,12 +5,12 @@ export { consultExpertsParallelTool, consultExpertsParallelSchema, handleConsult
 export { categoryTaskTool, categoryTaskSchema, handleCategoryTask } from './category-task.js';
 export {
   backgroundStartTool, backgroundStartSchema, handleBackgroundStart,
-  backgroundResultTool, backgroundResultSchema, handleBackgroundResult,
+  backgroundResultTool, backgroundResultSchema, handleBackgroundResult, backgroundResultOutputShape,
   backgroundCancelTool, backgroundCancelSchema, handleBackgroundCancel,
   backgroundListTool, backgroundListSchema, handleBackgroundList
 } from './background-task.js';
 export { designWorkflowTool, designWorkflowSchema, handleDesignWorkflow } from './design-workflow.js';
-export { reviewCodeTool, reviewCodeSchema, handleReviewCode } from './review-workflow.js';
+export { reviewCodeTool, reviewCodeSchema, handleReviewCode, reviewCodeOutputShape } from './review-workflow.js';
 export { researchTopicTool, researchTopicSchema, handleResearchTopic } from './research-workflow.js';
 export { healthCheckTool, healthCheckSchema, handleHealthCheck } from './health-check.js';
 export { webSearchTool, webSearchSchema, handleWebSearch } from './web-search.js';

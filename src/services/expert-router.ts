@@ -9,6 +9,7 @@ import { callExpertWithTools } from './expert-with-tools.js';
 import { logger } from '../utils/logger.js';
 import { executeHooks } from '../hooks/index.js';
 import { wrapWithPreamble, hasPreamble } from '../utils/worker-preamble.js';
+import type { JsonSchema } from '../utils/structured-output.js';
 
 // ============================================================================
 // Error Classification for Fallback Decision
@@ -69,6 +70,20 @@ export interface WorkflowCallOptions {
   sessionId?: string;
 }
 
+/**
+ * 위치 인자가 9개까지 늘어난 호출 함수들에 새 옵션을 붙이기 위한 객체.
+ * 마지막 인자로만 추가되므로 기존 호출부는 손대지 않아도 된다.
+ * 폴백 전문가에도 그대로 적용된다 (outputSchema는 답의 형태이지 모델 선택이 아니다).
+ */
+export interface ExpertCallExtras {
+  /** 최종 응답 JSON Schema. 결과는 ExpertResponse.structured. */
+  outputSchema?: JsonSchema;
+  /** 이어갈 스레드 ID. */
+  continuationId?: string;
+  /** agy 지속 세션 키 (파일럿). */
+  sessionKey?: string;
+}
+
 export async function callExpertWithFallback(
   expertId: string,
   prompt: string,
@@ -79,7 +94,8 @@ export async function callExpertWithFallback(
   workflowOptions?: WorkflowCallOptions,
   // 명시 모델은 1차 전문가에만 적용한다. 폴백 전문가는 자기 기본 모델을 쓴다 —
   // scarce 모델(Claude)이 폴백 체인 전체로 번지면 opt-in 가드가 무의미해진다.
-  requestedModel?: string
+  requestedModel?: string,
+  extras?: ExpertCallExtras
 ): Promise<ExpertResponse> {
   const expert = experts[expertId];
 
@@ -115,7 +131,10 @@ export async function callExpertWithFallback(
     : prompt;
 
   try {
-    const result = await callExpert(expert, finalPrompt, { context: finalContext, skipCache, imagePath, model: requestedModel });
+    const result = await callExpert(expert, finalPrompt, {
+      context: finalContext, skipCache, imagePath, model: requestedModel,
+      outputSchema: extras?.outputSchema, sessionKey: extras?.sessionKey,
+    });
     const durationMs = Date.now() - startTime;
 
     // Execute onExpertResult hooks
@@ -205,7 +224,10 @@ export async function callExpertWithFallback(
         }
 
         const fallbackStartTime = Date.now();
-        const result = await callExpert(fallbackExpert, finalPrompt, { context: finalContext, skipCache, imagePath });
+        const result = await callExpert(fallbackExpert, finalPrompt, {
+          context: finalContext, skipCache, imagePath,
+          outputSchema: extras?.outputSchema, sessionKey: extras?.sessionKey,
+        });
         const fallbackDurationMs = Date.now() - fallbackStartTime;
 
         logger.info({
@@ -326,7 +348,8 @@ export async function callExpertWithToolsAndFallback(
   workflowOptions?: WorkflowCallOptions,
   // 명시 모델은 1차 전문가에만 적용한다. 폴백 전문가는 자기 기본 모델을 쓴다 —
   // scarce 모델(Claude)이 폴백 체인 전체로 번지면 opt-in 가드가 무의미해진다.
-  requestedModel?: string
+  requestedModel?: string,
+  extras?: ExpertCallExtras
 ): Promise<ExpertResponse> {
   const expert = experts[expertId];
 
@@ -367,7 +390,8 @@ export async function callExpertWithToolsAndFallback(
       context: finalContext,
       skipCache,
       enableTools: enableTools && expert.toolChoice !== "none",
-      imagePath
+      imagePath,
+      outputSchema: extras?.outputSchema,
     });
 
     const durationMs = Date.now() - startTime;
@@ -464,7 +488,8 @@ export async function callExpertWithToolsAndFallback(
           context: finalContext,
           skipCache,
           enableTools: enableTools && fallbackExpert.toolChoice !== "none",
-          imagePath
+          imagePath,
+          outputSchema: extras?.outputSchema,
         });
         const fallbackDurationMs = Date.now() - fallbackStartTime;
 
@@ -565,12 +590,12 @@ export async function callExpertWithToolsAndFallback(
 
 // 병렬 호출 지원
 export async function callExpertsParallel(
-  calls: Array<{ expertId: string; prompt: string; context?: string }>,
+  calls: Array<{ expertId: string; prompt: string; context?: string; extras?: ExpertCallExtras }>,
   workflowOptions?: WorkflowCallOptions
 ): Promise<ExpertResponse[]> {
   return Promise.all(
-    calls.map(({ expertId, prompt, context }) =>
-      callExpertWithFallback(expertId, prompt, context, false, undefined, false, workflowOptions)
+    calls.map(({ expertId, prompt, context, extras }) =>
+      callExpertWithFallback(expertId, prompt, context, false, undefined, false, workflowOptions, undefined, extras)
     )
   );
 }

@@ -6,9 +6,11 @@
  * 여러 LLM을 조합하여 더 나은 결과를 얻는 앙상블 시스템
  */
 
+import { z } from 'zod';
 import { logger } from '../../utils/logger.js';
-import { callExpertWithFallback, WorkflowCallOptions } from '../../services/expert-router.js';
+import { callExpertWithFallback, WorkflowCallOptions, type ExpertCallExtras } from '../../services/expert-router.js';
 import { experts } from '../../experts/index.js';
+import { parseStructuredText, validateStructured, type JsonSchema } from '../../utils/structured-output.js';
 import {
   EnsembleConfig,
   EnsembleResult,
@@ -34,7 +36,8 @@ async function executeParallel(
   participants: EnsembleParticipant[],
   context?: string,
   useCache: boolean = true,
-  workflowOptions?: WorkflowCallOptions
+  workflowOptions?: WorkflowCallOptions,
+  extras?: ExpertCallExtras
 ): Promise<ParticipantResponse[]> {
   const startTime = Date.now();
 
@@ -49,13 +52,16 @@ async function executeParallel(
         !useCache,
         undefined,
         false,
-        workflowOptions
+        workflowOptions,
+        undefined,
+        extras
       );
 
       return {
         expertId: participant.expertId,
         model: experts[participant.expertId]?.model || 'unknown',
         response: result.response,
+        structured: result.structured,
         latencyMs: Date.now() - expertStartTime,
         cached: result.cached,
         fellBack: result.fellBack,
@@ -320,6 +326,22 @@ ${lastResponse.content}
 }
 
 /**
+ * 투표 응답 스키마. 예전에는 `response.match(/^(\d+)/)`로 숫자를 뽑아서
+ * "1번을 선택합니다"처럼 답하면 표가 사라졌다. 구조화 출력으로 강제하고,
+ * 검증 실패 시에만 옛 정규식으로 폴백한다.
+ */
+const VOTE_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    choice: { type: 'integer', description: '선택지 번호 (1부터)' },
+    reason: { type: 'string', description: '선택 이유 한두 문장' },
+  },
+  required: ['choice', 'reason'],
+  additionalProperties: false,
+};
+const voteZod = z.object({ choice: z.number().int(), reason: z.string() });
+
+/**
  * 투표 전략 실행
  */
 async function executeVote(
@@ -338,8 +360,7 @@ ${context ? `\n컨텍스트: ${context}` : ''}
 다음 중 하나를 선택하세요:
 ${options.map((opt, i) => `${i + 1}. ${opt}`).join('\n')}
 
-반드시 숫자로만 답하세요 (예: "1" 또는 "2").
-선택 이유도 간단히 설명해주세요.
+선택지 번호(choice)를 먼저 말하고, 선택 이유(reason)를 한두 문장으로 설명하세요.
 `.trim();
 
   const responses = await executeParallel(
@@ -347,27 +368,40 @@ ${options.map((opt, i) => `${i + 1}. ${opt}`).join('\n')}
     participants,
     undefined,
     useCache,
-    workflowOptions
+    workflowOptions,
+    { outputSchema: VOTE_SCHEMA }
   );
 
   // 투표 집계
-  const voteCounts: Record<string, { count: number; voters: string[] }> = {};
+  const voteCounts: Record<string, { count: number; voters: string[]; reasons: Array<{ expert: string; reason: string }> }> = {};
   options.forEach(opt => {
-    voteCounts[opt] = { count: 0, voters: [] };
+    voteCounts[opt] = { count: 0, voters: [], reasons: [] };
   });
 
   for (const response of responses) {
     if (response.error || !response.response) continue;
 
-    // 응답에서 숫자 추출
-    const match = response.response.match(/^(\d+)/);
-    if (match) {
-      const optionIndex = parseInt(match[1], 10) - 1;
-      if (optionIndex >= 0 && optionIndex < options.length) {
-        const option = options[optionIndex];
-        voteCounts[option].count++;
-        voteCounts[option].voters.push(response.expertId);
-      }
+    // 구조화 결과 우선, 없으면 응답 첫 숫자
+    const vote = validateStructured(
+      response.structured ?? parseStructuredText(response.response),
+      voteZod,
+      `vote:${response.expertId}`
+    );
+    let optionIndex = -1;
+    let reason: string | undefined;
+    if (vote) {
+      optionIndex = vote.choice - 1;
+      reason = vote.reason;
+    } else {
+      const match = response.response.match(/^(\d+)/);
+      if (match) optionIndex = parseInt(match[1], 10) - 1;
+    }
+
+    if (optionIndex >= 0 && optionIndex < options.length) {
+      const option = options[optionIndex];
+      voteCounts[option].count++;
+      voteCounts[option].voters.push(response.expertId);
+      if (reason) voteCounts[option].reasons.push({ expert: response.expertId, reason });
     }
   }
 
@@ -378,7 +412,8 @@ ${options.map((opt, i) => `${i + 1}. ${opt}`).join('\n')}
       option,
       votes: data.count,
       percentage: totalVotes > 0 ? Math.round((data.count / totalVotes) * 100) : 0,
-      voters: data.voters
+      voters: data.voters,
+      reasons: data.reasons,
     }))
     .sort((a, b) => b.votes - a.votes);
 
@@ -596,6 +631,13 @@ export async function runEnsemble(
         finalResult += `|--------|------|------|--------|\n`;
         for (const result of voteResults) {
           finalResult += `| ${result.option} | ${result.votes} | ${result.percentage}% | ${result.voters.join(', ') || '-'} |\n`;
+        }
+        const reasons = voteResults.flatMap(r => (r.reasons ?? []).map(x => ({ option: r.option, ...x })));
+        if (reasons.length > 0) {
+          finalResult += `\n### 투표 이유\n\n`;
+          for (const r of reasons) {
+            finalResult += `- **${r.expert}** → ${r.option}: ${r.reason}\n`;
+          }
         }
         break;
       }

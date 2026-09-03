@@ -196,3 +196,46 @@ describe('primaryModelOf', () => {
     assert.equal(primaryModelOf(null), undefined);
   });
 });
+
+// ── 구조화 출력 (2026-09-03 Claude Code 2.1.132 실측) ──────────────────────
+
+describe('classifyClaude — --json-schema 구조화 출력', () => {
+  /**
+   * claude -p --output-format json --json-schema '{"type":"object",...}'
+   * result가 **빈 문자열**이고 답은 structured_output에만 온다. 빈 result를 실패로
+   * 오인하면 안 된다.
+   */
+  const STRUCTURED = JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    api_error_status: null,
+    duration_ms: 4894,
+    num_turns: 2,
+    result: '',
+    stop_reason: 'end_turn',
+    session_id: '062a6cc9-e091-4637-ac2e-9dc388b14146',
+    total_cost_usd: 0.04428905,
+    usage: { input_tokens: 4, cache_creation_input_tokens: 10207, cache_read_input_tokens: 15616, output_tokens: 59 },
+    modelUsage: {
+      'claude-haiku-4-5-20251001': { outputTokens: 12, costUSD: 0.000431 },
+      'claude-sonnet-4-6': { outputTokens: 59, costUSD: 0.04385805 },
+    },
+    permission_denials: [],
+    structured_output: { answer: 'PROBE_OK' },
+    terminal_reason: 'completed',
+  });
+
+  test('빈 result + structured_output → 성공, content는 JSON 직렬화', () => {
+    const outcome = classify(STRUCTURED);
+    assert.ok(outcome.ok);
+    assert.deepEqual(outcome.structured, { answer: 'PROBE_OK' });
+    assert.equal(outcome.content, '{"answer":"PROBE_OK"}');
+  });
+
+  test('스키마 없는 봉투는 structured가 undefined', () => {
+    const outcome = classify(SUCCESS);
+    assert.ok(outcome.ok);
+    assert.equal(outcome.structured, undefined);
+  });
+});

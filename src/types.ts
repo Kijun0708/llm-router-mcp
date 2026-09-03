@@ -97,6 +97,12 @@ export interface ExpertResponse {
   reportedModel?: string;
   /** CLI가 보고한 실측 토큰 사용량. 추정이 아니다. */
   usage?: TokenUsage;
+  /** outputSchema 호출의 구조화 결과. 스키마 거부/검증 실패 시 undefined. */
+  structured?: unknown;
+  /** 출력이 잘려 <SUMMARY> 블록만 복구한 응답이면 true. */
+  truncated?: boolean;
+  /** 이 대화를 이어갈 스레드 ID. 후속 호출의 continuation_id로 넘긴다. */
+  continuationId?: string;
 }
 
 export interface RateLimitInfo {
@@ -118,6 +124,8 @@ export interface BackgroundTask {
   expert: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   result?: string;
+  /** 워크플로우가 텍스트와 함께 돌려준 구조화 결과 (review_code 등). */
+  structured?: unknown;
   error?: string;
   startedAt: Date;
   completedAt?: Date;

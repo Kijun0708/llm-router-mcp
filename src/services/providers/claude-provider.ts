@@ -58,6 +58,11 @@ export function buildClaudeArgs(
     args.push('--max-budget-usd', String(maxBudgetUsd));
   }
 
+  // 구조화 출력. claude -p는 스키마를 argv 인라인 JSON 문자열로 받는다 (2.1.132 --help).
+  if (params.outputSchema) {
+    args.push('--json-schema', JSON.stringify(params.outputSchema));
+  }
+
   for (const dir of params.addDirs ?? []) {
     args.push('--add-dir', dir);
   }
@@ -145,6 +150,7 @@ export class ClaudeCliProvider implements CliProvider {
         reportedModel,
         usage: outcome.usage,
         durationMs: result.durationMs,
+        structured: outcome.structured,
       };
     } finally {
       if (systemPromptFile) {
