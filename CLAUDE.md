@@ -53,6 +53,19 @@ node dist/index.js     # MCP 서버 실행
 (`--deny-probe`는 `--dangerously-skip-permissions`를 일부러 빼고 `permission_denied`로
 분류되는지 확인하는 회귀 테스트다.)
 
+그 밖의 실측 프로브 (전부 실제 CLI를 부른다):
+
+```bash
+node scripts/probe-cli.js --all --schema --dump   # 구조화 출력(--json-schema/--output-schema) + 원문 덤프
+node scripts/probe-cli.js --truncate-probe        # maxBuffer 2KB로 잘라 <SUMMARY> 구제 확인
+node scripts/probe-cli.js --stream-session        # agy stream-json 지속 세션 2턴
+node scripts/bench-model.js --model gemini-3.8-flash-medium   # 모델 벤치마크 (model-chain.ts 버그 찾기)
+```
+
+파서를 고쳤으면 프로브의 `--dump`/`--capture`로 캡처한 실측 출력을 `*.test.ts` 픽스처로
+고정한다. 픽스처를 손으로 만들지 말 것 — 예를 들어 agy는 JSON에서 `<`를 `\u003c`로
+이스케이프하는데, 손으로 만든 픽스처로는 절대 알 수 없었다.
+
 ## Architecture
 
 ### Expert System
@@ -290,6 +303,65 @@ sha256(expertId : prompt : context + [chain:...] + [files:<지문>])
 
 따라서 `llm_router_health(clear_cache: true)`를 습관적으로 쓸 필요가 없다.
 그래도 필요하면 그 파라미터는 그대로 있다.
+
+### 구조화 출력 (v2.6.0)
+
+세 CLI 모두 최종 응답을 JSON Schema로 강제할 수 있다 — agy/claude `--json-schema`(인라인),
+codex `--output-schema <파일>`. `ExpertCallExtras.outputSchema`로 넘기면
+`ExpertResponse.structured`로 파싱된 객체가 온다. 공통 유틸은 `src/utils/structured-output.ts`.
+
+- **review_code**: `findings[{file,line,severity,title,evidence}] + summary`. 관점별 표 렌더 +
+  `all_findings` 집계가 `background_expert_result`의 `structuredContent.structured`로 온다.
+- **ensemble vote**: `{choice, reason}`. 예전 `/^(\d+)/` 정규식은 폴백.
+- **moderated_debate**: 페르소나 설계 `{personas:[…]}`, 최종 판정
+  `{conclusion, most_persuasive, open_issues, recommendations}`.
+
+실측 함정 (2026-09-03):
+- **agy는 모델 답변을 받은 뒤 별도 턴(num_turns=2)에서 스키마로 변환한다.** 프롬프트에
+  "JSON으로 답하라"고 쓰면 모델이 쓴 JSON 문자열이 통째로 필드에 들어간다(이중 포장).
+  내용만 지시하고 형태는 스키마에 맡길 것.
+- **claude는 스키마를 주면 `result`가 빈 문자열**이고 `structured_output`에만 답이 온다.
+- **codex(OpenAI strict)** 는 모든 속성이 `required`이고 `additionalProperties:false`여야 하며
+  최상위는 object여야 한다 (배열은 객체로 감싼다).
+- 스키마 거부(`bad_request` + 메시지에 schema/json)일 때만 스키마 없이 1회 재실행한다.
+  모든 bad_request를 재실행하면 무관한 400에도 20분짜리 체인을 두 번 돌린다.
+- `outputSchema`를 선언한 MCP 툴(`review_code`, `background_expert_result`)은 isError가
+  아닌 모든 응답에 `structuredContent`가 있어야 한다 — SDK가 검증해 throw한다.
+
+### 잘린 출력 `<SUMMARY>` 구제 (v2.6.0)
+
+전 전문가 시스템 프롬프트에 "긴 답변 끝에 `<SUMMARY>…</SUMMARY>`"를 요구한다
+(`cliproxy-client.buildParams`에서 주입, codex/outputSchema 호출 제외). agy/claude stdout이
+`maxBuffer`(10MB)에서 잘리면 `truncation-rescue.ts`가 마지막 완전한 블록만 돌려주고
+`truncated: true`를 단다. 이를 위해 `cli-spawner`는 잘린 뒤 **꼬리 64KB를 보존**한다
+(SUMMARY는 끝에 오므로 머리만 남기면 항상 유실). agy는 `<`를 `\u003c`로 쓰므로 복원 후 탐색.
+
+### continuation_id 스레드 (v2.6.0)
+
+`src/services/thread-store.ts`. 모든 `consult_expert` / `consult_experts_parallel` 응답 끝에
+`continuation_id: t_…`가 붙고, 후속 호출이 그 ID를 넘기면 이전 턴이 `[이전 대화]` 블록으로
+프롬프트 앞에 재구성된다(폴백 전문가도 동일). `review_code`는 리뷰 6턴을,
+`moderated_debate`는 안건+최종 판정만 스레드에 남긴다.
+
+- 영속: `.llm-router-data/threads.json`, TTL 3시간, 턴마다 즉시 저장 (Windows 강제 종료 시
+  autosave 전 턴이 유실됐다).
+- 예산: 최신 턴부터 20K자(`THREAD_HISTORY_MAX_CHARS`) 안에 담아 시간순 제시.
+- **파일 지문**: user 턴이 참조한 파일의 `mtime:size`를 기록해 바뀌면 `[변경됨: 경로]`를
+  표시한다. 이 과정에서 `cache.ts`의 경로 정규식이 디렉터리 없는 파일명(`CLAUDE.md`)을
+  못 잡던 구멍도 고쳤다 — 응답 캐시 지문에도 같이 적용된다.
+- `llm_router_health`에 스레드 수/턴 수가 나온다.
+
+### agy 지속 세션 파일럿 (v2.6.0, 기본 OFF)
+
+`AGY_PERSISTENT_SESSION=true`일 때만. `moderated_debate`에서 같은 agy 참가자의 1차 →
+재질의 라운드가 `agy --input-format stream-json` 프로세스 하나를 공유한다
+(`src/services/providers/agy-session.ts`). "프로바이더는 CLI 1회 실행만 한다" 원칙은 그대로
+두고 세션은 별도 모듈이 담당하며, 어떤 실패든 1회 실행 경로로 폴백한다.
+
+실측 (2026-09-03 agy 1.1.24): `-p` 불필요, stdin 한 줄 = 한 턴, 이벤트 `init`/`step_update`/
+`result`, `result.result`는 봉투와 같은 필드(`classifyAgy` 재사용), 둘째 턴이 첫 턴을 기억,
+stdin 닫으면 현재 턴 후 exit 0. 픽스처: `src/services/providers/fixtures/agy-stream-1.1.24.ndjson`.
+`child_process.spawn`은 여전히 `cli-spawner.ts`에만 있다(`spawnCliSession`).
 
 ### Persistence
 

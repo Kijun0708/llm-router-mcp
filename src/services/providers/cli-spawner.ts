@@ -62,6 +62,137 @@ function killTree(pid: number | undefined): void {
   }
 }
 
+/**
+ * 존재하지 않는 cwd를 넘기면 Node가 **명령어**에 대한 ENOENT로 보고한다.
+ * ("spawn C:\...\agy.exe ENOENT" — 실제로는 작업 디렉터리가 없는 것)
+ * 원인을 정반대로 가리키므로 여기서 걸러내고 부모 cwd를 상속시킨다.
+ */
+function resolveCwd(cwd: string | undefined, label: string): string | undefined {
+  if (!cwd) return undefined;
+  try {
+    if (existsSync(cwd) && statSync(cwd).isDirectory()) return cwd;
+    logger.warn({ label, cwd }, 'Requested cwd does not exist, inheriting parent cwd');
+  } catch (err) {
+    logger.warn({ label, cwd, err: (err as Error).message }, 'Failed to stat requested cwd, inheriting parent cwd');
+  }
+  return undefined;
+}
+
+/** Claude Code 중첩 세션 감지 회피(CLAUDECODE 제거) + 호출자 env 병합. */
+function buildChildEnv(env?: Record<string, string>): Record<string, string | undefined> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { CLAUDECODE, ...cleanEnv } = process.env;
+  return { ...cleanEnv, ...env };
+}
+
+// ── 지속 세션 (agy --input-format stream-json 파일럿) ─────────────────────────
+//
+// spawnCli는 "1회 실행 + close까지 버퍼링" 전용이라 멀티턴에 못 쓴다. 세션은
+// stdin에 NDJSON 줄을 계속 쓰고 stdout을 줄 단위로 받는다. cwd 검증·env·
+// windowsHide·killTree는 spawnCli와 공유한다 (child_process.spawn은 이 파일에만).
+
+export interface SessionSpawnOptions {
+  env?: Record<string, string>;
+  shell?: boolean;
+  cwd?: string;
+  label?: string;
+}
+
+export interface CliSessionHandle {
+  pid?: number;
+  /** stdin에 한 줄(개행 포함) 쓴다. 닫혔으면 false. */
+  write(line: string): boolean;
+  /** stdout 줄 단위 콜백. */
+  onLine(cb: (line: string) => void): void;
+  /** 프로세스 종료 콜백. stderrTail은 마지막 4KB. */
+  onExit(cb: (code: number | null, stderrTail: string) => void): void;
+  /** stdin을 닫는다 — agy는 현재 턴을 마치고 스스로 종료한다 (실측 exit 0). */
+  end(): void;
+  /** SIGTERM → 5초 후 SIGKILL + win32 트리 kill. */
+  kill(): void;
+  readonly alive: boolean;
+}
+
+const STDERR_TAIL_KEEP = 4 * 1024;
+
+export function spawnCliSession(
+  command: string,
+  args: string[],
+  options: SessionSpawnOptions = {}
+): CliSessionHandle {
+  const { env, shell = false, cwd, label = command } = options;
+  const effectiveCwd = resolveCwd(cwd, label);
+
+  const proc = spawn(command, args, {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: buildChildEnv(env),
+    shell,
+    windowsHide: true,
+    ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
+  });
+
+  let alive = true;
+  let stderrTail = '';
+  let lineBuf = '';
+  const lineCbs: Array<(line: string) => void> = [];
+  const exitCbs: Array<(code: number | null, stderrTail: string) => void> = [];
+
+  proc.stdout.on('data', (data: Buffer) => {
+    lineBuf += data.toString();
+    let idx: number;
+    while ((idx = lineBuf.indexOf('\n')) >= 0) {
+      const line = lineBuf.slice(0, idx).replace(/\r$/, '');
+      lineBuf = lineBuf.slice(idx + 1);
+      if (line.trim()) for (const cb of lineCbs) cb(line);
+    }
+  });
+  proc.stderr.on('data', (data: Buffer) => {
+    stderrTail = (stderrTail + data.toString()).slice(-STDERR_TAIL_KEEP);
+  });
+  proc.stdin.on('error', (err) => {
+    logger.debug({ label, err: (err as Error).message }, 'CLI session stdin closed early');
+  });
+
+  let killTimer: NodeJS.Timeout | undefined;
+  const finish = (code: number | null) => {
+    if (!alive) return;
+    alive = false;
+    if (killTimer) clearTimeout(killTimer);
+    if (lineBuf.trim()) { for (const cb of lineCbs) cb(lineBuf); lineBuf = ''; }
+    for (const cb of exitCbs) cb(code, stderrTail);
+  };
+  proc.on('close', (code) => finish(code));
+  proc.on('error', (err) => {
+    logger.error({ label, command, error: err.message }, 'CLI session spawn error');
+    stderrTail = (stderrTail + '\n' + err.message).slice(-STDERR_TAIL_KEEP);
+    finish(null);
+  });
+
+  return {
+    pid: proc.pid,
+    write(line) {
+      if (!alive || proc.stdin.destroyed) return false;
+      proc.stdin.write(line);
+      return true;
+    },
+    onLine(cb) { lineCbs.push(cb); },
+    onExit(cb) { exitCbs.push(cb); },
+    end() {
+      try { proc.stdin.end(); } catch { /* ignore */ }
+    },
+    kill() {
+      if (!alive) return;
+      try { proc.kill('SIGTERM'); } catch { /* ignore */ }
+      killTimer = setTimeout(() => {
+        try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+        if (process.platform === 'win32') killTree(proc.pid);
+      }, SIGKILL_GRACE_MS);
+      killTimer.unref?.();
+    },
+    get alive() { return alive; },
+  };
+}
+
 export async function spawnCli(
   command: string,
   args: string[],
@@ -79,31 +210,13 @@ export async function spawnCli(
   } = options;
 
   const startedAt = Date.now();
-
-  // 존재하지 않는 cwd를 넘기면 Node가 **명령어**에 대한 ENOENT로 보고한다.
-  // ("spawn C:\...\agy.exe ENOENT" — 실제로는 작업 디렉터리가 없는 것)
-  // 원인을 정반대로 가리키므로 여기서 걸러내고 부모 cwd를 상속시킨다.
-  let effectiveCwd: string | undefined;
-  if (cwd) {
-    try {
-      if (existsSync(cwd) && statSync(cwd).isDirectory()) {
-        effectiveCwd = cwd;
-      } else {
-        logger.warn({ label, cwd }, 'Requested cwd does not exist, inheriting parent cwd');
-      }
-    } catch (err) {
-      logger.warn({ label, cwd, err: (err as Error).message }, 'Failed to stat requested cwd, inheriting parent cwd');
-    }
-  }
+  const effectiveCwd = resolveCwd(cwd, label);
 
   return new Promise((resolve, reject) => {
-    // Claude Code 중첩 세션 감지 회피
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { CLAUDECODE, ...cleanEnv } = process.env;
-
-    const childEnv: Record<string, string | undefined> = { ...cleanEnv, ...env };
+    const childEnv = buildChildEnv(env);
 
     if (injectNodeOptions) {
+      const cleanEnv = childEnv;
       const existing = cleanEnv.NODE_OPTIONS || '';
       const heapOption = `--max-old-space-size=${NODE_HEAP_SIZE}`;
       childEnv.NODE_OPTIONS = existing.includes('--max-old-space-size')

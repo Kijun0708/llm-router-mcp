@@ -6,6 +6,8 @@ import { SESSION_ID } from '../session.js';
 import { logger } from '../utils/logger.js';
 import { parseStructuredText, validateStructured, type JsonSchema } from '../utils/structured-output.js';
 import { threadStore, THREAD_ID_RE } from '../services/thread-store.js';
+import { agySessionPool } from '../services/providers/agy-session.js';
+import { config } from '../config.js';
 
 // ── 구조화 출력 스키마 ──────────────────────────────────────────────────────
 // 페르소나 설계는 예전에 자유 텍스트에서 JSON 배열을 긁어내다 실패하면 기본 페르소나로
@@ -125,6 +127,8 @@ interface RoundResponse {
   response?: string;
   error?: string;
   latencyMs: number;
+  /** agy 지속 세션으로 처리된 경우 세션 턴 번호 (파일럿 계측). */
+  sessionTurn?: number;
 }
 
 interface ResolvedParticipants {
@@ -315,6 +319,8 @@ async function runRound(
     skipCache: boolean;
     roundBrief?: string;
     priorResponses?: Map<string, string>;
+    /** agy 지속 세션 키 접두(파일럿). 같은 agy 참가자의 연속 라운드가 프로세스를 공유한다. */
+    sessionPrefix?: string;
   },
   workflowOptions?: WorkflowCallOptions
 ): Promise<RoundResponse[]> {
@@ -325,6 +331,9 @@ async function runRound(
   const settled = await Promise.allSettled(
     participants.map(async (participant) => {
       const startedAt = Date.now();
+      const sessionKey = options.sessionPrefix && experts[participant.expertId]?.provider === 'agy'
+        ? `${options.sessionPrefix}${participant.expertId}`
+        : undefined;
       const result = await callExpertWithFallback(
         participant.expertId,
         buildParticipantPrompt(
@@ -339,14 +348,17 @@ async function runRound(
         options.skipCache,
         undefined,
         false,
-        roundOptions
+        roundOptions,
+        undefined,
+        sessionKey ? { sessionKey } : undefined
       );
 
       return {
         expertId: participant.expertId,
         personaLabel: getPersonaLabel(participant),
         response: result.response,
-        latencyMs: Date.now() - startedAt
+        latencyMs: Date.now() - startedAt,
+        sessionTurn: result.sessionTurn,
       } satisfies RoundResponse;
     })
   );
@@ -447,9 +459,14 @@ async function executeModeratedDebate(
   const resolved = await resolveParticipants(params, workflowOptions);
   const participants = resolved.participants;
 
+  // agy 지속 세션 파일럿: 같은 agy 참가자의 1차 → 재질의 라운드가 프로세스 하나를 공유한다.
+  // 플래그(AGY_PERSISTENT_SESSION)가 꺼져 있으면 sessionKey는 무시되고 동작이 완전히 같다.
+  const sessionPrefix = `${debateId}:`;
+
   const roundOne = await runRound(params.agenda, participants, 1, {
     context: params.context,
-    skipCache: params.skip_cache ?? false
+    skipCache: params.skip_cache ?? false,
+    sessionPrefix,
   }, workflowOptions);
   const roundOneSuccesses = roundOne.filter((response) => response.response);
   if (roundOneSuccesses.length < 2) {
@@ -484,7 +501,8 @@ async function executeModeratedDebate(
         context: params.context,
         skipCache: params.skip_cache ?? false,
         roundBrief,
-        priorResponses
+        priorResponses,
+        sessionPrefix,
       },
       workflowOptions
     );
@@ -515,6 +533,12 @@ async function executeModeratedDebate(
     workflowOptions
   );
 
+  // 토론이 끝나면 이 토론의 세션은 전부 닫는다 (idle 타이머를 기다리지 않는다).
+  const closedSessions = agySessionPool.closeByPrefix(sessionPrefix);
+  const allRoundResponses = [...roundOne, ...followUpRounds.flatMap((r) => r.responses)];
+  const sessionTurns = allRoundResponses.filter((r) => r.sessionTurn !== undefined).length;
+  const agyCalls = allRoundResponses.filter((r) => experts[r.expertId]?.provider === 'agy' && r.response).length;
+
   const totalLatencyMs = Date.now() - startedAt;
   const failedCount = roundOne.filter((item) => item.error).length +
     followUpRounds.reduce((sum, round) => sum + round.responses.filter((item) => item.error).length, 0);
@@ -527,6 +551,9 @@ async function executeModeratedDebate(
   response += `**1차 성공**: ${roundOneSuccesses.length}\n`;
   response += `**마지막 라운드 성공**: ${currentSuccesses.length}\n`;
   response += `**실패 수**: ${failedCount}\n`;
+  if (config.agyPersistentSession) {
+    response += `**agy 세션(파일럿)**: agy 호출 ${agyCalls}건 중 세션 처리 ${sessionTurns}건, 1회 실행 폴백 ${agyCalls - sessionTurns}건, 종료된 세션 ${closedSessions}개\n`;
+  }
   response += `**소요 시간**: ${totalLatencyMs}ms\n\n`;
   response += '### 최종 정리\n\n';
   response += `${finalSummary.text}\n\n`;

@@ -103,6 +103,8 @@ export interface ExpertResponse {
   truncated?: boolean;
   /** 이 대화를 이어갈 스레드 ID. 후속 호출의 continuation_id로 넘긴다. */
   continuationId?: string;
+  /** agy 지속 세션으로 처리됐으면 그 세션의 몇 번째 턴인지 (파일럿 계측). */
+  sessionTurn?: number;
 }
 
 export interface RateLimitInfo {
@@ -151,6 +153,8 @@ export interface Config {
   };
   /** claude -p 호출당 비용 상한(USD). 0이면 상한 없음. */
   claudeMaxBudgetUsd: number;
+  /** agy 지속 세션(stream-json) 파일럿. 기본 OFF (AGY_PERSISTENT_SESSION=true). */
+  agyPersistentSession: boolean;
   exaApiKey?: string;     // Exa AI 검색 API 키
   context7ApiKey?: string; // Context7 문서 API 키
   cache: {

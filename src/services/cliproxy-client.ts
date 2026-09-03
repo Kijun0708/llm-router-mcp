@@ -11,6 +11,8 @@ import { ERROR_POLICY, kindOf, type ErrorKind } from '../utils/errors.js';
 import { withRetry } from '../utils/retry.js';
 import { withSchemaFallback, type JsonSchema } from '../utils/structured-output.js';
 import { appendOnce, SUMMARY_BLOCK_INSTRUCTION } from './providers/truncation-rescue.js';
+import { agySessionPool } from './providers/agy-session.js';
+import { buildAgyPrompt } from './providers/agy-provider.js';
 import { createHash } from 'crypto';
 import {
   runModelChain,
@@ -326,6 +328,57 @@ export async function callExpert(
     promptLength: effectivePrompt.length,
     structured: Boolean(options.outputSchema),
   }, 'Calling CLI provider chain');
+
+  // 3.5. agy 지속 세션 파일럿 (기본 OFF). 같은 sessionKey의 연속 호출이 프로세스 하나를
+  //      공유한다. 캐시는 건너뛴다(상태 있는 호출). 어떤 실패든 아래 1회 실행 경로로 폴백.
+  if (
+    config.agyPersistentSession &&
+    options.sessionKey &&
+    chain[0].provider === 'agy' &&
+    !imagePaths &&
+    !options.outputSchema
+  ) {
+    try {
+      const session = agySessionPool.acquire(options.sessionKey, {
+        model: chain[0].model,
+        sandbox: expert.sandbox,
+        workspaceDir: cwd,
+        turnTimeoutMs: expert.timeoutMs ?? timeoutFor(chain[0].model),
+      });
+      const firstTurn = session.turns === 0;
+      // agy는 시스템 프롬프트 채널이 없다 → 첫 턴에만 합친다.
+      const sessionPrompt = buildAgyPrompt({
+        prompt: effectivePrompt,
+        systemPrompt: firstTurn ? systemPromptFor(chain[0]) : undefined,
+        model: chain[0].model,
+        timeoutMs: 0,
+        sandbox: expert.sandbox,
+      });
+      const r = await session.send(sessionPrompt);
+      const latencyMs = Date.now() - startTime;
+      expertLogger.info(
+        { sessionKey: options.sessionKey, turn: session.turns, latencyMs, usage: r.usage },
+        'Expert call served by agy session'
+      );
+      return {
+        response: r.content,
+        actualExpert: expert.id,
+        fellBack: false,
+        cached: false,
+        latencyMs,
+        actualModel: r.model,
+        usage: r.usage,
+        sessionTurn: session.turns,
+        toolCalls: undefined,
+        finishReason: 'stop',
+      };
+    } catch (err) {
+      expertLogger.warn(
+        { sessionKey: options.sessionKey, kind: kindOf(err), error: err instanceof Error ? err.message : String(err) },
+        'agy session failed, falling back to one-shot call'
+      );
+    }
+  }
 
   // 4. CLI 호출.
   //    동시성 제어는 runModelChain 안에서 스텝 단위로 잡는다 — 예전처럼 체인 바깥에서

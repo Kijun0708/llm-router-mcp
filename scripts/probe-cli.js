@@ -15,11 +15,12 @@
 //   node scripts/probe-cli.js --agy --deny-probe   # 권한 거부 분류 회귀 테스트
 //   node scripts/probe-cli.js --all --schema --dump # 구조화 출력(--json-schema) + 원문 덤프
 //   node scripts/probe-cli.js --truncate-probe      # maxBuffer 2KB로 잘라 <SUMMARY> 구제 확인
+//   node scripts/probe-cli.js --stream-session [--capture f.ndjson]  # agy 지속 세션 2턴
 
 import { pathToFileURL } from 'url';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, '..', 'dist');
@@ -40,8 +41,56 @@ function parseArgs(argv) {
     else if (a === '--schema') args.schema = true;   // 구조화 출력(--json-schema/--output-schema) 프로브
     else if (a === '--dump') args.dump = true;       // rawOutput을 stderr에 덤프 (테스트 픽스처 채취용)
     else if (a === '--truncate-probe') args.truncateProbe = true; // 잘린 출력 <SUMMARY> 구제 프로브
+    else if (a === '--stream-session') args.streamSession = true; // agy stream-json 지속 세션 2턴 프로브
+    else if (a === '--capture') args.capture = argv[++i];         // 세션 stdout 원문을 파일로 (픽스처용)
   }
   return args;
+}
+
+/**
+ * agy 지속 세션 프로브. 프로세스 1개에 2턴을 보내 (1) 둘 다 SUCCESS, (2) 둘째 턴이
+ * 첫 턴을 기억, (3) conversation_id 동일, (4) stdin 닫은 뒤 스스로 종료하는지 본다.
+ */
+async function streamSessionProbe(mods, modelOverride, captureFile) {
+  const model = modelOverride || DEFAULT_MODEL.agy;
+  const started = Date.now();
+  const lines = [];
+  const spawnCapturing = (cmd, args, opts) => {
+    const h = mods.spawner.spawnCliSession(cmd, args, opts);
+    h.onLine((l) => lines.push(l));
+    return h;
+  };
+  const session = new mods.session.AgySession(`probe:${model}`, {
+    model, sandbox: 'read-only', workspaceDir: process.cwd(), turnTimeoutMs: 240_000,
+  }, { spawn: spawnCapturing });
+
+  try {
+    const r1 = await session.send('Reply with exactly the word PROBE_OK and nothing else.');
+    const r2 = await session.send('Repeat the exact word you replied with in your previous answer, nothing else.');
+    const cid = session.conversationId;
+    session.close();
+    const exited = await new Promise((res) => {
+      const t0 = Date.now();
+      const iv = setInterval(() => { if (!session.alive || Date.now() - t0 > 10_000) { clearInterval(iv); res(!session.alive); } }, 200);
+    });
+    if (captureFile) {
+      writeFileSync(captureFile, lines.join('\n') + '\n', 'utf-8');
+      process.stderr.write(`세션 stdout ${lines.length}줄 → ${captureFile}\n`);
+    }
+    const ok = r1.content.trim() === EXPECTED && r2.content.trim() === EXPECTED && !!cid && exited;
+    return {
+      providerId: 'agy',
+      model,
+      ok,
+      usage: r2.usage,
+      durationMs: Date.now() - started,
+      note: `turn1=${JSON.stringify(r1.content.trim())} turn2=${JSON.stringify(r2.content.trim())} conversation_id=${cid} turns=${session.turns} exitedAfterEnd=${exited}`,
+      error: ok ? undefined : '세션 프로브 조건 불충족',
+    };
+  } catch (err) {
+    session.close();
+    return { providerId: 'agy', model, ok: false, durationMs: Date.now() - started, error: `${err?.kind ? `[${err.kind}] ` : ''}${err?.message ?? String(err)}` };
+  }
 }
 
 /**
@@ -107,6 +156,7 @@ async function loadDist() {
     agyParse: await import(url('services/providers/agy-parse.js')),
     spawner: await import(url('services/providers/cli-spawner.js')),
     rescue: await import(url('services/providers/truncation-rescue.js')),
+    session: await import(url('services/providers/agy-session.js')),
     config: await import(url('config.js')),
   };
 }
@@ -300,8 +350,8 @@ function readAgyAllowRules() {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.targets.length === 0 && !args.denyProbe && !args.truncateProbe) {
-    console.error('대상을 지정하세요: --codex | --agy | --claude | --all [--deny-probe] [--truncate-probe] [--schema --dump]');
+  if (args.targets.length === 0 && !args.denyProbe && !args.truncateProbe && !args.streamSession) {
+    console.error('대상을 지정하세요: --codex | --agy | --claude | --all [--deny-probe] [--truncate-probe] [--stream-session [--capture f]] [--schema --dump]');
     process.exit(2);
   }
 
@@ -315,6 +365,15 @@ async function main() {
     } else {
       process.stderr.write(`▶ ${target} 프로브 중...\n`);
       results.push(await probe(mods, target, args.model));
+    }
+  }
+
+  if (args.streamSession) {
+    process.stderr.write('▶ agy stream-json 지속 세션 프로브 중...\n');
+    try {
+      results.push(await streamSessionProbe(mods, args.model, args.capture));
+    } catch (err) {
+      results.push({ providerId: 'agy', model: '-', ok: false, error: `stream-session 실패: ${err?.message ?? err}` });
     }
   }
 

@@ -96,3 +96,18 @@ consult_expert({
 
 > **2명 이상의 전문가를 호출할 때는 반드시 `consult_experts_parallel` 도구를 사용하세요.**
 > `consult_expert`를 여러 번 순차 호출하지 마세요. 시간이 낭비됩니다.
+
+### 대화 이어가기 (continuation_id)
+
+모든 응답 끝에 `continuation_id: t_…`가 붙는다. 후속 호출에 넘기면 이전 질문/답이
+프롬프트 앞에 이어 붙고, 참조 파일이 바뀌었으면 `[변경됨: 경로]`가 표시된다.
+`consult_expert`, `consult_experts_parallel`, `review_code`, `moderated_debate` 모두 받는다.
+
+```
+consult_expert({ expert: "strategist", question: "src/a.ts 설계를 설명해줘" })
+  → … continuation_id: t_abc_123456
+consult_expert({ expert: "momus", question: "위 설명의 약점은?", continuation_id: "t_abc_123456" })
+```
+
+리뷰 → 수정 → 재리뷰는 `review_code`의 `continuation_id`로 이전 리뷰를 이어받는다.
+스레드는 3시간 유지되며 서버 재시작 후에도 남는다.

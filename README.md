@@ -27,6 +27,9 @@ LLM Router MCP는 Claude Code가 팀 리더 역할을 하며, GPT/Gemini 전문�
 - **병렬 위임**: `delegate_task`로 GPT 에이전트 1~3명에게 구현 작업 병렬 위임
 - **중재형 토론**: 중재자가 2라운드 패널 토론을 진행하고 최종 요약 반환
 - **백그라운드 실행**: 장시간 작업을 백그라운드에서 비동기 실행
+- **구조화 출력**: `review_code`/`ensemble vote`/`moderated_debate`가 JSON Schema로 강제된 결과를 `structuredContent`로 반환
+- **대화 이어가기**: 모든 전문가 응답에 `continuation_id`가 붙어 리뷰 → 수정 → 재리뷰, 다른 전문가에게 후속 질문이 가능 (파일이 바뀌면 `[변경됨]` 표시)
+- **잘린 출력 구제**: 출력이 버퍼 상한에서 잘려도 `<SUMMARY>` 블록만은 반환
 - **HUD Statusline**: 실시간 비용, 컨텍스트, 전문가 활동 모니터링
 
 ---

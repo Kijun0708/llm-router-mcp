@@ -78,6 +78,9 @@ export function loadConfig(): Config {
     // claude -p 호출당 비용 상한(USD). 0이면 상한 없음.
     claudeMaxBudgetUsd: floatEnv('CLAUDE_MAX_BUDGET_USD', 1.0),
 
+    // agy --input-format stream-json 지속 세션 파일럿 (커밋 7). 기본 OFF.
+    agyPersistentSession: process.env.AGY_PERSISTENT_SESSION === 'true',
+
     exaApiKey: process.env.EXA_API_KEY,
     context7ApiKey: process.env.CONTEXT7_API_KEY,
 
