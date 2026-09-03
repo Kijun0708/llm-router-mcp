@@ -21,6 +21,7 @@ import { existsSync, writeFileSync, unlinkSync } from 'fs';
 import { CliProviderError, type CliProvider, type CliCallParams, type CliCallResult } from './types.js';
 import { spawnCli } from './cli-spawner.js';
 import { parseClaudeStdout, classifyClaude, primaryModelOf } from './claude-parse.js';
+import { rescueFromTruncatedStdout, extractLastSummaryBlock } from './truncation-rescue.js';
 import { logger } from '../../utils/logger.js';
 import { config } from '../../config.js';
 
@@ -116,12 +117,27 @@ export class ClaudeCliProvider implements CliProvider {
       });
 
       if (result.stdoutTruncated) {
-        throw new CliProviderError(
-          'unknown',
-          this.id,
-          params.model,
-          'claude -p 출력이 버퍼 상한에서 잘려 JSON 봉투를 복원할 수 없습니다.'
+        const rescued = rescueFromTruncatedStdout(result.stdout);
+        if (!rescued) {
+          throw new CliProviderError(
+            'unknown',
+            this.id,
+            params.model,
+            'claude -p 출력이 버퍼 상한에서 잘려 JSON 봉투를 복원할 수 없습니다.'
+          );
+        }
+        logger.warn(
+          { provider: this.id, model: params.model, expertId: params.expertId, stdoutBytes: result.stdout.length },
+          'claude stdout truncated, returning <SUMMARY> block only'
         );
+        return {
+          content: rescued,
+          rawOutput: result.stdout.slice(-20_000),
+          provider: this.id,
+          model: params.model,
+          durationMs: result.durationMs,
+          truncated: true,
+        };
       }
 
       const { envelope, preamble } = parseClaudeStdout(result.stdout);
@@ -130,6 +146,10 @@ export class ClaudeCliProvider implements CliProvider {
       if (!outcome.ok) {
         throw new CliProviderError(outcome.kind, this.id, params.model, outcome.message, result.stdout);
       }
+
+      // 봉투는 온전하지만 모델이 최대 출력 토큰에 걸려 본문이 중간에서 끝난 경우.
+      // 요약 블록이 끝에 있으면 content는 원문 그대로 두고 truncated만 표시한다.
+      const hitMaxTokens = envelope?.stop_reason === 'max_tokens' && extractLastSummaryBlock(outcome.content) !== null;
 
       const reportedModel = primaryModelOf(envelope);
 
@@ -151,6 +171,7 @@ export class ClaudeCliProvider implements CliProvider {
         usage: outcome.usage,
         durationMs: result.durationMs,
         structured: outcome.structured,
+        truncated: hitMaxTokens || undefined,
       };
     } finally {
       if (systemPromptFile) {

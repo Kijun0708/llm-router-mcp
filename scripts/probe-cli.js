@@ -14,6 +14,7 @@
 //   node scripts/probe-cli.js --all
 //   node scripts/probe-cli.js --agy --deny-probe   # 권한 거부 분류 회귀 테스트
 //   node scripts/probe-cli.js --all --schema --dump # 구조화 출력(--json-schema) + 원문 덤프
+//   node scripts/probe-cli.js --truncate-probe      # maxBuffer 2KB로 잘라 <SUMMARY> 구제 확인
 
 import { pathToFileURL } from 'url';
 import { dirname, join } from 'path';
@@ -38,8 +39,45 @@ function parseArgs(argv) {
     else if (a === '--deny-probe') args.denyProbe = true;
     else if (a === '--schema') args.schema = true;   // 구조화 출력(--json-schema/--output-schema) 프로브
     else if (a === '--dump') args.dump = true;       // rawOutput을 stderr에 덤프 (테스트 픽스처 채취용)
+    else if (a === '--truncate-probe') args.truncateProbe = true; // 잘린 출력 <SUMMARY> 구제 프로브
   }
   return args;
+}
+
+/**
+ * 잘린 출력 구제 프로브. maxBuffer를 인위적으로 2KB로 걸어 agy stdout을 자르고,
+ * 봉투 복원은 불가능해도 <SUMMARY> 블록은 살아나는지 본다. 프로덕션 코드 변경 없이
+ * spawnCli 옵션만 바꾸므로 실제 잘림 경로를 그대로 탄다.
+ */
+async function truncateProbe(mods, modelOverride) {
+  const model = modelOverride || DEFAULT_MODEL.agy;
+  const started = Date.now();
+  const prompt =
+    'Write a 400-word essay about why software timeouts should be generous. ' +
+    'Then, at the very end, add a block that starts with the exact line <SUMMARY> and ends with the exact line </SUMMARY>, ' +
+    'containing exactly this sentence: Generous timeouts beat retries. PROBE_OK';
+  const params = { prompt, model, timeoutMs: 240_000, sandbox: 'read-only', workspaceDir: process.cwd(), expertId: 'truncate-probe' };
+  const args = mods.agyProvider.buildAgyArgs(params, prompt);
+  const result = await mods.spawner.spawnCli(mods.config.config.cli.agyPath, args, {
+    timeoutMs: params.timeoutMs,
+    env: { TZ: 'UTC' },
+    shell: false,
+    label: 'agy(truncate-probe)',
+    maxBuffer: 2_000,
+  });
+  const rescued = mods.rescue.rescueFromTruncatedStdout(result.stdout);
+  const ok = result.stdoutTruncated && !!rescued && rescued.includes('PROBE_OK');
+  if (!ok) {
+    process.stderr.write(`\n──── stdout tail (${result.stdout.length} bytes) ────\n${result.stdout.slice(-1200)}\n──── end ────\n`);
+  }
+  return {
+    providerId: 'agy',
+    model,
+    ok,
+    durationMs: Date.now() - started,
+    note: `stdoutTruncated=${result.stdoutTruncated} stdoutBytes=${result.stdout.length} rescued=${JSON.stringify(rescued)?.slice(0, 160)}`,
+    error: ok ? undefined : (result.stdoutTruncated ? 'SUMMARY 복구 실패' : '잘림이 발생하지 않음 (maxBuffer 옵션이 무시됨?)'),
+  };
 }
 
 /**
@@ -68,6 +106,7 @@ async function loadDist() {
     agyProvider: await import(url('services/providers/agy-provider.js')),
     agyParse: await import(url('services/providers/agy-parse.js')),
     spawner: await import(url('services/providers/cli-spawner.js')),
+    rescue: await import(url('services/providers/truncation-rescue.js')),
     config: await import(url('config.js')),
   };
 }
@@ -261,8 +300,8 @@ function readAgyAllowRules() {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.targets.length === 0 && !args.denyProbe) {
-    console.error('대상을 지정하세요: --codex | --agy | --claude | --all [--deny-probe]');
+  if (args.targets.length === 0 && !args.denyProbe && !args.truncateProbe) {
+    console.error('대상을 지정하세요: --codex | --agy | --claude | --all [--deny-probe] [--truncate-probe] [--schema --dump]');
     process.exit(2);
   }
 
@@ -276,6 +315,15 @@ async function main() {
     } else {
       process.stderr.write(`▶ ${target} 프로브 중...\n`);
       results.push(await probe(mods, target, args.model));
+    }
+  }
+
+  if (args.truncateProbe) {
+    process.stderr.write('▶ agy 잘린 출력 <SUMMARY> 구제 프로브 중...\n');
+    try {
+      results.push(await truncateProbe(mods, args.model));
+    } catch (err) {
+      results.push({ providerId: 'agy', model: '-', ok: false, error: `truncate-probe 실패: ${err?.message ?? err}` });
     }
   }
 

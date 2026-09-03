@@ -121,6 +121,12 @@ export async function handleConsultExpertsParallel(
         response += `> 📦 캐시된 응답\n\n`;
       }
 
+      if (result.truncated) {
+        response += `> ⚠️ 출력 잘림: <SUMMARY> 블록만 반환됨
+
+`;
+      }
+
       if (i < results.length - 1) {
         response += `---\n\n`;
       }

@@ -407,6 +407,13 @@ export async function handleConsultExpert(params: z.infer<typeof consultExpertSc
       response += `\n\n---\n🔧 **사용된 도구**: ${result.toolsUsed.join(', ')}`;
     }
 
+    // 잘린 출력 구제 알림 (<SUMMARY> 블록만 살린 경우)
+    if (result.truncated) {
+      response += `
+
+⚠️ **출력 잘림**: 전문가 출력이 상한에서 잘려 <SUMMARY> 블록만 반환했습니다. 질문을 나누거나 범위를 줄이세요.`;
+    }
+
     // 폴백 알림
     if (result.fellBack) {
       response += `\n\n⚠️ **알림**: 원래 요청한 \`${expert.name}\`이(가) 한도 초과로 \`${actualExpert.name}\`으로 대체되었습니다.`;

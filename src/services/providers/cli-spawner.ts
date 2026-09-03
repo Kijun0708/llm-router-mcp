@@ -38,6 +38,13 @@ export interface SpawnResult {
 
 const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024; // 10MB
 const MAX_STDERR_SIZE = 1 * 1024 * 1024; // 1MB
+/**
+ * stdout이 maxBuffer에서 잘린 뒤에도 보존하는 꼬리 크기.
+ * <SUMMARY> 블록은 출력 끝에 오므로 머리만 남기면 구제가 항상 실패한다
+ * (2026-09-03 truncate-probe 실측). 잘린 경우 결과 stdout = 머리 + 표식 + 꼬리.
+ */
+const STDOUT_TAIL_KEEP = 64 * 1024;
+const TRUNCATION_MARK = '\n…[stdout truncated]…\n';
 const NODE_HEAP_SIZE = 8192;
 const SIGKILL_GRACE_MS = 5000;
 
@@ -118,15 +125,27 @@ export async function spawnCli(
     let stderrSize = 0;
     let stdoutTruncated = false;
     let stderrTruncated = false;
+    const tailChunks: Buffer[] = [];
+    let tailSize = 0;
     let killed = false;
     let settled = false;
 
     proc.stdout.on('data', (data: Buffer) => {
-      if (stdoutSize < maxBuffer) {
-        stdoutChunks.push(data);
-        stdoutSize += data.length;
-      } else {
+      // 바이트 단위로 자른다. 예전엔 청크 단위라 상한 직전의 큰 청크 하나가 통째로 붙어
+      // maxBuffer를 넘겨도 truncated가 서지 않았다 (2026-09-03 truncate-probe 실측).
+      const room = maxBuffer - stdoutSize;
+      if (room > 0) {
+        stdoutChunks.push(data.length > room ? data.subarray(0, room) : data);
+        stdoutSize += Math.min(data.length, room);
+      }
+      if (data.length > room) {
         stdoutTruncated = true;
+        const rest = data.subarray(Math.max(room, 0));
+        tailChunks.push(rest);
+        tailSize += rest.length;
+        while (tailSize > STDOUT_TAIL_KEEP && tailChunks.length > 1) {
+          tailSize -= tailChunks.shift()!.length;
+        }
       }
     });
 
@@ -188,7 +207,9 @@ export async function spawnCli(
       }
 
       resolve({
-        stdout: Buffer.concat(stdoutChunks).toString(),
+        stdout: stdoutTruncated
+          ? Buffer.concat(stdoutChunks).toString() + TRUNCATION_MARK + Buffer.concat(tailChunks).toString()
+          : Buffer.concat(stdoutChunks).toString(),
         stderr: Buffer.concat(stderrChunks).toString(),
         exitCode: code ?? 1,
         stdoutTruncated,

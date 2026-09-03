@@ -24,6 +24,7 @@ import { existsSync, writeFileSync, unlinkSync } from 'fs';
 import { CliProviderError, type CliProvider, type CliCallParams, type CliCallResult } from './types.js';
 import { spawnCli } from './cli-spawner.js';
 import { parseAgyStdout, classifyAgy } from './agy-parse.js';
+import { rescueFromTruncatedStdout } from './truncation-rescue.js';
 import { logger } from '../../utils/logger.js';
 import { config } from '../../config.js';
 
@@ -145,12 +146,28 @@ export class AgyCliProvider implements CliProvider {
       });
 
       if (result.stdoutTruncated) {
-        throw new CliProviderError(
-          'unknown',
-          this.id,
-          params.model,
-          'agy 출력이 버퍼 상한에서 잘려 JSON 봉투를 복원할 수 없습니다.'
+        // 봉투는 복원 불가. 마지막 완전한 <SUMMARY> 블록이 있으면 그것만이라도 돌려준다.
+        const rescued = rescueFromTruncatedStdout(result.stdout);
+        if (!rescued) {
+          throw new CliProviderError(
+            'unknown',
+            this.id,
+            params.model,
+            'agy 출력이 버퍼 상한에서 잘려 JSON 봉투를 복원할 수 없습니다.'
+          );
+        }
+        logger.warn(
+          { provider: this.id, model: params.model, expertId: params.expertId, stdoutBytes: result.stdout.length },
+          'agy stdout truncated, returning <SUMMARY> block only'
         );
+        return {
+          content: rescued,
+          rawOutput: result.stdout.slice(-20_000),
+          provider: this.id,
+          model: params.model,
+          durationMs: result.durationMs,
+          truncated: true,
+        };
       }
 
       const { envelope, preamble } = parseAgyStdout(result.stdout);

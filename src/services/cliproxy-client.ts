@@ -10,6 +10,7 @@ import { markRateLimited, isCurrentlyLimited } from '../utils/rate-limit.js';
 import { ERROR_POLICY, kindOf, type ErrorKind } from '../utils/errors.js';
 import { withRetry } from '../utils/retry.js';
 import { withSchemaFallback, type JsonSchema } from '../utils/structured-output.js';
+import { appendOnce, SUMMARY_BLOCK_INSTRUCTION } from './providers/truncation-rescue.js';
 import { createHash } from 'crypto';
 import {
   runModelChain,
@@ -300,9 +301,16 @@ export async function callExpert(
 
   const cwd = workspaceDir ?? process.cwd();
 
+  // <SUMMARY> 지시는 잘림 구제가 가능한 agy/claude에만, 그리고 자유 텍스트 호출에만 붙인다.
+  // codex는 -o 파일이라 잘림이 없고, outputSchema 호출은 JSON만 내야 한다.
+  const systemPromptFor = (step: ChainStep, outputSchema?: JsonSchema): string | undefined =>
+    step.provider === 'codex' || outputSchema
+      ? effectiveSystemPrompt
+      : appendOnce(effectiveSystemPrompt, SUMMARY_BLOCK_INSTRUCTION);
+
   const buildParams = (step: ChainStep, outputSchema?: JsonSchema): CliCallParams => ({
     prompt: effectivePrompt,
-    systemPrompt: effectiveSystemPrompt,
+    systemPrompt: systemPromptFor(step, outputSchema),
     model: step.model,
     timeoutMs: expert.timeoutMs ?? timeoutFor(step.model),
     sandbox: expert.sandbox,
