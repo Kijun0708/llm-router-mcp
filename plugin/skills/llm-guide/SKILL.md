@@ -14,43 +14,43 @@ user-invocable: false
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `strategist` | codex / gpt-5.5 | 아키텍처 설계, 디버깅 전략 | codereview → momus |
-| `codereview` | agy / gemini-3.1-pro-high | 통합 코드 리뷰 (perspectives로 병렬 리뷰) | strategist → momus |
-| `frontend` | agy / gemini-3.7-flash-high | UI/UX, 컴포넌트 설계 | strategist → momus |
+| `strategist` | codex / gpt-5.6-terra | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| `codereview` | agy / gemini-3.8-flash-medium | 통합 코드 리뷰 (perspectives로 병렬 리뷰) | strategist → momus |
+| `frontend` | agy / gemini-3.8-flash-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
 
 #### 계획/분석 전문가 (2명)
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `metis` | codex / gpt-5.5 | 전략적 계획, 문제 분해 | strategist → codereview |
-| `momus` | agy / gemini-3.1-pro-high | 비판적 분석, 품질 평가 | codereview → strategist |
+| `metis` | codex / gpt-5.6-terra | 전략적 계획, 문제 분해 | strategist → codereview |
+| `momus` | agy / gemini-3.8-flash-medium | 비판적 분석, 품질 평가 | codereview → strategist |
 
 #### 특화 전문가 (7명)
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `security` | codex / gpt-5.5 | OWASP/CWE 보안 분석 | codereview → strategist |
-| `tester` | codex / gpt-5.5 | TDD/테스트 전략 | codereview → strategist |
-| `data` | codex / gpt-5.5 | DB 설계, 쿼리 최적화 | strategist → codereview |
-| `devops` | codex / gpt-5.5 | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
-| `reality_checker` | agy / gemini-3.1-pro-high | 현실 검증, dead code 탐지 | momus → codereview |
-| `lsp_index_engineer` | codex / gpt-5.5 | 심볼/참조 분석 | codereview → strategist |
-| `codereview_gpt` | codex / gpt-5.5 | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| `security` | codex / gpt-5.6-terra | OWASP/CWE 보안 분석 | codereview → strategist |
+| `tester` | codex / gpt-5.6-terra | TDD/테스트 전략 | codereview → strategist |
+| `data` | codex / gpt-5.6-terra | DB 설계, 쿼리 최적화 | strategist → codereview |
+| `devops` | codex / gpt-5.6-terra | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
+| `reality_checker` | agy / gemini-3.8-flash-medium | 현실 검증, dead code 탐지 | momus → codereview |
+| `lsp_index_engineer` | codex / gpt-5.6-terra | 심볼/참조 분석 | codereview → strategist |
+| `codereview_gpt` | codex / gpt-5.6-terra | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
 
 #### 동적 페르소나 (4명) — 토론 전용
 
 | ID | 프로바이더 / 모델 |
 |----|------|
-| `gpt_blank_1` | codex / gpt-5.5 |
-| `gpt_blank_2` | codex / gpt-5.5 |
-| `gemini_blank_1` | agy / gemini-3.1-pro-high |
-| `gemini_blank_2` | agy / gemini-3.6-flash-high |
+| `gpt_blank_1` | codex / gpt-5.6-terra |
+| `gpt_blank_2` | codex / gpt-5.6-terra |
+| `gemini_blank_1` | agy / gemini-3.8-flash-medium |
+| `gemini_blank_2` | agy / gemini-3.8-flash-medium |
 
 #### 토론 조정자 (1명)
 
 | ID | 프로바이더 / 모델 | 역할 |
 |----|------|------|
-| `debate_moderator` | agy / gemini-3.1-pro-high | 자동 페르소나 할당, 중간 종합, 최종 정리 |
+| `debate_moderator` | agy / gemini-3.8-flash-medium | 자동 페르소나 할당, 중간 종합, 최종 정리 |
 
 ### MCP 도구 목록
 
@@ -95,7 +95,9 @@ consult_expert(expert: "momus", question: "...", model: "opus")
 |---|---|---|
 | `opus` / `sonnet` | Claude Opus/Sonnet (claude -p) | **사용자 본인 Claude 구독 한도 소모** |
 | `claude-opus-4-6-thinking` | Claude Opus 4.6 (agy 경유) | agy Claude 쿼터가 작다 |
-| `gemini-3.7-flash-high` | 최신 Flash | Pro의 60% 시간, UI/구조 논의에 |
+| `gemini-3.1-pro-high` | Gemini 3.1 Pro | 깊은 리뷰용. 기본값(3.8 Flash Medium)보다 느리지만 2026-08-24 실측에서 가장 깊었다 |
+| `gemini-3.8-flash-high` | 3.8 Flash 최대 사고 | 기본값보다 사고량이 필요할 때 |
+| `gemini-3.7-flash-high` | 이전 세대 Flash | 비교/회귀 확인용 |
 | `gemini-3.6-flash-high` | 빠른 Gemini | 간단한 작업에 |
 | `gpt-oss-120b-medium` | GPT-OSS 120B (agy 경유) | |
 

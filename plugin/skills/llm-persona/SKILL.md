@@ -1,6 +1,6 @@
 ---
 name: llm-persona
-description: "페르소나 전문가 검토 - blank 전문가에게 커스텀 페르소나를 부여하여 검토/분석합니다. GPT와 Gemini Pro 모두 사용 가능. '페르소나 부여해서 검토해줘', 'DBA 관점에서 봐줘', '투자 전문가로 분석해줘', 'blank 전문가한테 물어봐' 같은 요청에 반응합니다"
+description: "페르소나 전문가 검토 - blank 전문가에게 커스텀 페르소나를 부여하여 검토/분석합니다. GPT와 Gemini 모두 사용 가능. '페르소나 부여해서 검토해줘', 'DBA 관점에서 봐줘', '투자 전문가로 분석해줘', 'blank 전문가한테 물어봐' 같은 요청에 반응합니다"
 argument-hint: "<페르소나> <질문 또는 검토 내용>"
 ---
 
@@ -12,10 +12,10 @@ blank 전문가에게 원하는 페르소나를 부여하여 특정 관점에서
 
 | Expert ID | 모델 | 특징 |
 |-----------|------|------|
-| `gpt_blank_1` | GPT 5.5 | GPT 범용 - 설계/분석에 강함 |
-| `gpt_blank_2` | GPT 5.5 | GPT 코드특화 - 구현 관점에 강함 |
-| `gemini_blank_1` | Gemini 3.1 Pro | Gemini 고성능 - 다각도 분석에 강함 |
-| `gemini_blank_2` | Gemini 3 Flash | Gemini 빠른응답 - 간단한 검토에 적합 |
+| `gpt_blank_1` | GPT 5.6 | GPT 범용 - 설계/분석에 강함 |
+| `gpt_blank_2` | GPT 5.6 | GPT 코드특화 - 구현 관점에 강함 |
+| `gemini_blank_1` | Gemini 3.8 Flash | Gemini 고성능 - 다각도 분석에 강함 |
+| `gemini_blank_2` | Gemini 3.8 Flash | Gemini 빠른응답 - 간단한 검토에 적합 |
 
 ### 기본 사용법
 

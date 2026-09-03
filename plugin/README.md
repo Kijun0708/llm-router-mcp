@@ -263,38 +263,31 @@ Claude: A안(Redis 캐시)과 B안(인메모리 캐시) 중 어떤 걸로 하시
 
 ## 전문가 목록
 
-### 핵심 전문가
+전문가 18명. GPT는 codex(`gpt-5.6-terra`), Gemini는 agy(`gemini-3.8-flash-medium`)로 호출된다.
+`implementer`만 파일을 쓸 수 있고 나머지 17명은 read-only다.
+
+### 기본 전문가
 
 | 전문가 | 모델 | 전문 분야 | 폴백 |
 |--------|------|----------|------|
-| strategist | GPT | 아키텍처 설계, 디버깅 전략 | researcher → reviewer |
-| researcher | Gemini Pro | 문서 분석, 기술 리서치 | reviewer → explorer |
-| reviewer | Gemini Pro | 코드 리뷰, 보안 분석 | explorer → codex_reviewer |
-| frontend | Gemini Pro | UI/UX, 컴포넌트 설계 | writer → explorer |
-| writer | Gemini Flash | 기술 문서 작성 | explorer → reviewer |
-| explorer | Gemini Flash | 빠른 검색, 간단한 쿼리 | writer → researcher |
-| multimodal | Gemini Pro | 이미지 분석 | researcher → reviewer |
-| librarian | Gemini Flash | 지식 관리 | researcher → explorer |
-
-### 계획/분석 전문가
-
-| 전문가 | 모델 | 전문 분야 | 폴백 |
-|--------|------|----------|------|
-| metis | GPT | 전략적 계획, 문제 분해 | prometheus → strategist |
-| momus | Gemini Pro | 비판적 분석, 품질 평가 | reviewer → strategist |
-| prometheus | GPT | 창의적 솔루션 | strategist → metis |
+| strategist | GPT | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| codereview | Gemini Flash | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬) | strategist → momus |
+| frontend | Gemini Flash | UI/UX, 컴포넌트 설계 | strategist → momus |
+| metis | GPT | 전략적 계획, 문제 분해 | strategist → codereview |
+| momus | Gemini Flash | 비판적 분석, 품질 평가 | codereview → strategist |
 
 ### 특화 전문가
 
 | 전문가 | 모델 | 전문 분야 | 폴백 |
 |--------|------|----------|------|
-| security | Gemini Pro | OWASP/CWE 보안 분석 | reviewer → strategist |
-| tester | GPT | TDD/테스트 전략 | reviewer → researcher |
-| data | GPT | DB 설계, 쿼리 최적화 | strategist → researcher |
-| codex_reviewer | GPT | GPT 관점 코드 리뷰 | reviewer → strategist |
-| devops | GPT | CI/CD, Docker, K8s | strategist → researcher |
-| reality_checker | Gemini Pro | refactor 잔재, dead code, 혼재 경로 검증 | momus → reviewer |
-| lsp_index_engineer | GPT | 참조/심볼/인덱스 기반 분석 | reviewer → researcher |
+| security | GPT | OWASP/CWE 보안 분석 | codereview → strategist |
+| tester | GPT | TDD/테스트 전략 | codereview → strategist |
+| data | GPT | DB 설계, 쿼리 최적화 | strategist → codereview |
+| devops | GPT | CI/CD, Docker, K8s | strategist → codereview |
+| reality_checker | Gemini Flash | refactor 잔재, dead code, 혼재 경로 검증 | momus → codereview |
+| lsp_index_engineer | GPT | 참조/심볼/인덱스 기반 분석 | codereview → strategist |
+| codereview_gpt | GPT | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| implementer | GPT | 코드 구현 (유일한 READ-WRITE, delegate_task 전용) | strategist → codereview_gpt |
 
 ### 토론 전용
 

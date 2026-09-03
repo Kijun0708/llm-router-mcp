@@ -111,8 +111,9 @@ export const MODELS: Record<string, ModelSpec> = {
   }),
   // Gemini 3.8 Flash — agy 1.1.24 실측(2026-09-03). Gemini 전문가 7명 전원의 기본값이
   // -medium이다.
-  //  - medium 10분: 3.7-flash-medium 실측 85초로 3.7-high(92초)와 거의 같았다.
-  //    리뷰 과제를 맡기는 주력 모델에 5분은 짧다.
+  //  - medium 15분: 2026-09-03 벤치마크(model-chain.ts 버그 찾기)에서 395~437초,
+  //    thinking 120k. 3.7 세대(85~92초)보다 4~5배 느리다. 10분이면 실측의 73%라
+  //    여유가 없어 15분으로 잡는다.
   //  - concurrency 8: 7명이 한 슬러그를 쓰므로 review_code perspectives 3 +
   //    consult_experts_parallel이 겹친다. 10이면 프로바이더 총량(CONCURRENCY_AGY)과
   //    같아 모델 상한이 무의미하고, 6(3.1 Pro 값)은 병렬 워크플로에서 대기가 생긴다.
@@ -129,7 +130,7 @@ export const MODELS: Record<string, ModelSpec> = {
     provider: 'agy',
     family: 'gemini',
     label: 'Gemini 3.8 Flash (Medium)',
-    timeoutMs: 10 * MINUTE,
+    timeoutMs: 15 * MINUTE,
     concurrency: 8,
   }),
   'gemini-3.8-flash-low': spec({

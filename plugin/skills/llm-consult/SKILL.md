@@ -15,15 +15,15 @@ argument-hint: "<질문 또는 분석 요청>"
 | Expert ID | 모델 | 전문 분야 |
 |-----------|------|----------|
 | `strategist` | GPT | 아키텍처 설계, 디버깅 전략, 시스템 설계 |
-| `codereview` | Gemini Pro + GPT | 통합 코드 리뷰 (perspectives로 병렬 리뷰) |
-| `frontend` | Gemini Pro | UI/UX, 컴포넌트 설계, 프론트엔드 |
+| `codereview` | Gemini Flash + GPT | 통합 코드 리뷰 (perspectives로 병렬 리뷰) |
+| `frontend` | Gemini Flash | UI/UX, 컴포넌트 설계, 프론트엔드 |
 
 #### 계획/분석 전문가
 
 | Expert ID | 모델 | 전문 분야 |
 |-----------|------|----------|
 | `metis` | GPT | 전략적 계획, 복잡한 문제 분해 |
-| `momus` | Gemini Pro | 비판적 분석, 품질 평가, 코드 단순화 |
+| `momus` | Gemini Flash | 비판적 분석, 품질 평가, 코드 단순화 |
 
 #### 특화 전문가
 
@@ -33,7 +33,7 @@ argument-hint: "<질문 또는 분석 요청>"
 | `tester` | GPT | TDD/테스트 전략 설계 |
 | `data` | GPT | DB 설계, 쿼리 최적화 |
 | `devops` | GPT | CI/CD, Docker, Kubernetes, 인프라 자동화 |
-| `reality_checker` | Gemini Pro | refactor 잔재, dead code, 혼재 경로 현실 검증 |
+| `reality_checker` | Gemini Flash | refactor 잔재, dead code, 혼재 경로 현실 검증 |
 | `lsp_index_engineer` | GPT | 심볼/참조/인덱스 기반 코드 인텔리전스 분석 |
 | `codereview_gpt` | GPT | GPT 코드리뷰 - SOLID/설계/실무 관점 (READ-ONLY) |
 
@@ -43,7 +43,7 @@ argument-hint: "<질문 또는 분석 요청>"
 |-----------|------|------|
 | `gpt_blank_1` | GPT | 사용자 정의 GPT 범용 |
 | `gpt_blank_2` | GPT | 사용자 정의 GPT 코드특화 |
-| `gemini_blank_1` | Gemini Pro | 사용자 정의 Gemini 고성능 |
+| `gemini_blank_1` | Gemini Flash | 사용자 정의 Gemini 고성능 |
 | `gemini_blank_2` | Gemini Flash | 사용자 정의 Gemini 빠른응답 |
 
 비개발 자문(투자, 마케팅, 법률 등)에 적합. `persona` 파라미터로 원하는 역할을 지정하면 중재자가 페르소나를 정제한 후 해당 역할로 응답합니다.

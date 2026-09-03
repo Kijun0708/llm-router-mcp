@@ -12,8 +12,8 @@ LLM Router MCP is a Model Context Protocol (MCP) server that enables multi-LLM c
 
 | Provider | Binary | 서빙 모델 | 역할 |
 |---|---|---|---|
-| `codex` | `codex` (OpenAI Codex CLI) | `gpt-5.5` | GPT 전문가 11명 |
-| `agy` | `agy` (Antigravity CLI) | Gemini 3.1 Pro / 3.5·3.6·3.7 Flash, Claude 4.6, GPT-OSS | Gemini 전문가 7명 |
+| `codex` | `codex` (OpenAI Codex CLI) | `gpt-5.6-terra` (sol/luna/5.5 등록) | GPT 전문가 11명 |
+| `agy` | `agy` (Antigravity CLI) | Gemini 3.8·3.7·3.6 Flash / 3.1 Pro, Claude 4.6, GPT-OSS | Gemini 전문가 7명 |
 | `claude` | `claude -p` (Claude Code CLI) | `opus`, `sonnet` | **opt-in 전용** |
 
 **Gemini CLI(`@google/gemini-cli`)는 2026-06-18 공식 종료되어 제거됐다.** Google 계열은 agy만 쓴다.
@@ -68,64 +68,69 @@ codex는 `--sandbox read-only`, agy는 `--sandbox`, claude는 `--tools "Read,Gre
 
 | Expert | Provider / Model | Role | Fallbacks |
 |--------|------------------|------|-----------|
-| `strategist` | codex / gpt-5.5 | 아키텍처 설계, 디버깅 전략 | codereview → momus |
-| `codereview` | agy / gemini-3.1-pro-high | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬) | strategist → momus |
-| `frontend` | agy / gemini-3.7-flash-high | UI/UX, 컴포넌트 설계 | strategist → momus |
-| `metis` | codex / gpt-5.5 | 전략적 계획, 문제 분해 | strategist → codereview |
-| `momus` | agy / gemini-3.1-pro-high | 비판적 분석, 품질 평가 | codereview → strategist |
+| `strategist` | codex / gpt-5.6-terra | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| `codereview` | agy / gemini-3.8-flash-medium | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬) | strategist → momus |
+| `frontend` | agy / gemini-3.8-flash-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
+| `metis` | codex / gpt-5.6-terra | 전략적 계획, 문제 분해 | strategist → codereview |
+| `momus` | agy / gemini-3.8-flash-medium | 비판적 분석, 품질 평가 | codereview → strategist |
 
 #### 특화 전문가 (8명)
 
 | Expert | Provider / Model | Role | Fallbacks |
 |--------|------------------|------|-----------|
-| `security` | codex / gpt-5.5 | OWASP/CWE 보안 분석 | codereview → strategist |
-| `tester` | codex / gpt-5.5 | TDD/테스트 전략 | codereview → strategist |
-| `data` | codex / gpt-5.5 | DB 설계, 쿼리 최적화 | strategist → codereview |
-| `devops` | codex / gpt-5.5 | CI/CD, Docker, K8s | strategist → codereview |
-| `reality_checker` | agy / gemini-3.1-pro-high | 현실 검증, dead code | momus → codereview |
-| `lsp_index_engineer` | codex / gpt-5.5 | 심볼/참조 분석 | codereview → strategist |
-| `codereview_gpt` | codex / gpt-5.5 | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
-| `implementer` | codex / gpt-5.5 | 코드 구현 (**유일한 READ-WRITE**, delegate_task 전용) | strategist → codereview_gpt |
+| `security` | codex / gpt-5.6-terra | OWASP/CWE 보안 분석 | codereview → strategist |
+| `tester` | codex / gpt-5.6-terra | TDD/테스트 전략 | codereview → strategist |
+| `data` | codex / gpt-5.6-terra | DB 설계, 쿼리 최적화 | strategist → codereview |
+| `devops` | codex / gpt-5.6-terra | CI/CD, Docker, K8s | strategist → codereview |
+| `reality_checker` | agy / gemini-3.8-flash-medium | 현실 검증, dead code | momus → codereview |
+| `lsp_index_engineer` | codex / gpt-5.6-terra | 심볼/참조 분석 | codereview → strategist |
+| `codereview_gpt` | codex / gpt-5.6-terra | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| `implementer` | codex / gpt-5.6-terra | 코드 구현 (**유일한 READ-WRITE**, delegate_task 전용) | strategist → codereview_gpt |
 
 #### 동적 페르소나 전문가 (4명) - 토론용
 
 | Expert | Provider / Model | Description |
 |--------|------------------|-------------|
-| `gpt_blank_1` | codex / gpt-5.5 | OpenAI 범용 |
-| `gpt_blank_2` | codex / gpt-5.5 | OpenAI 코드 특화 |
-| `gemini_blank_1` | agy / gemini-3.1-pro-high | Google 고성능 |
-| `gemini_blank_2` | agy / gemini-3.6-flash-high | Google 빠른 응답 |
+| `gpt_blank_1` | codex / gpt-5.6-terra | OpenAI 범용 |
+| `gpt_blank_2` | codex / gpt-5.6-terra | OpenAI 코드 특화 |
+| `gemini_blank_1` | agy / gemini-3.8-flash-medium | Google 고성능 |
+| `gemini_blank_2` | agy / gemini-3.8-flash-medium | Google 빠른 응답 |
 
 #### 토론 중재자 (1명)
 
 | Expert | Provider / Model | Role |
 |--------|------------------|------|
-| `debate_moderator` | agy / gemini-3.1-pro-high | 패널 토론 중재 및 최종 요약 |
+| `debate_moderator` | agy / gemini-3.8-flash-medium | 패널 토론 중재 및 최종 요약 |
 
-### 모델 선택 근거 (2026-08-24 실측)
+### 모델 선택 근거 (2026-08-24 실측, 2026-09-03 3.8 추가)
 
-같은 과제(`model-chain.ts`를 읽고 진짜 버그 찾기)로 측정한 결과:
+같은 과제(`model-chain.ts`를 읽고 진짜 버그 찾기, `scripts/bench-model.js`)로 측정한 결과:
 
 | 모델 | 시간 | thinking | 결과 |
 |---|---|---|---|
+| `gemini-3.8-flash-high` | 389~428초 | 108k | 진짜 버그 3건 (세마포어 대기 중 quota 차단을 재확인하지 않는 TOCTOU 포함) + 추정 2건 |
+| `gemini-3.8-flash-medium` | 395~437초 | 120k | 진단 정보 유실 버그 3건 + 근거 약한 지적 3건 |
 | `gemini-3.1-pro-high` | 162초 | 12.4k | 진짜 버그 4건 (가장 깊음) |
 | `gemini-3.7-flash-high` | 92~100초 | 21~27k | 진짜 버그 2건 (Pro가 놓친 것 포함) |
 | `gemini-3.6-flash-high` | 58초 | 20.7k | 진짜 버그 1건 |
 | `gemini-3.7-flash-medium` | 85초 | 17.2k | — |
 | `gemini-3.7-flash-low` | 21초 | **0** | 근거 없는 지적 |
 
-**effort는 항상 `-high`를 쓴다.** `-low`는 thinking 토큰이 0인데 줄번호를 22번
-인용했다 — 파일을 읽지 않고 지어낸다. `-medium`은 시간이 high와 거의 같은데
-(85초 vs 92초) 사고량만 적어 선택할 이유가 없다.
+**현재 기본값은 7명 전원 `gemini-3.8-flash-medium`이다 (2026-09-03 사용자 결정).**
+3.1 Pro / 3.7 Flash 분리는 폐기했다. 깊은 리뷰가 필요하면 `model: "gemini-3.1-pro-high"`,
+사고량을 더 원하면 `model: "gemini-3.8-flash-high"`로 오버라이드한다.
 
-**리뷰는 Pro, UI는 Flash.** codereview/momus는 깊이가 값어치라 3.1 Pro,
-frontend는 구조·제안이 중요하고 속도가 값어치라 3.7 Flash.
-Pro와 Flash가 서로 다른 버그를 찾았으므로 `review_code`의 perspectives로
-섞어 쓰면 커버리지가 넓어진다.
+**3.8 세대 실측 특성.** 3.7 세대보다 4~5배 느리고(6~7분) 토큰을 10배 가까이 쓴다
+(입력 22~28만, 출력 11~13만). medium과 high의 시간 차는 거의 없고 high가 더 깊은
+버그(동시성)를 찾았다. 두 측정은 병렬로 돌렸으므로 단독 실행은 조금 빠를 수 있다.
+이 때문에 3.8-flash-medium/high 타임아웃은 15분이다.
+
+**effort `-low`는 쓰지 않는다.** 3.7-low는 thinking 토큰이 0인데 줄번호를 22번
+인용했다 — 파일을 읽지 않고 지어낸다.
 
 **주의**: `gemini-3.7-flash-high`는 2회 중 1회 agy 내부 오류
-(`ContentOffset ... exceeds line range size`)로 실패했다. 새 모델 + 새 agy
-조합이라 관찰이 필요하다. 실패해도 폴백 전문가로 넘어간다.
+(`ContentOffset ... exceeds line range size`)로 실패했다. 3.8은 4회 모두 성공했다.
+실패해도 폴백 전문가로 넘어간다.
 
 ### 모델 오버라이드 (Claude opt-in 포함)
 
@@ -134,7 +139,7 @@ Pro와 Flash가 서로 다른 버그를 찾았으므로 `review_code`의 perspec
 
 ```
 consult_expert(expert: "momus", question: "...", model: "opus")
-  → 체인 [claude:opus, agy:gemini-3.1-pro-high]
+  → 체인 [claude:opus, agy:gemini-3.8-flash-medium]
   → Claude Opus가 먼저. 한도 소진 시 90분 차단 후 Gemini로 강등 + 사용자에게 알림
 ```
 
@@ -301,12 +306,11 @@ sha256(expertId : prompt : context + [chain:...] + [files:<지문>])
 
 | Model | Timeout |
 |-------|---------|
-| `gpt-5.5` | 20분 |
-| `gemini-3.1-pro-high` | 15분 |
+| `gpt-5.6-sol/terra/luna`, `gpt-5.5` | 20분 |
+| `gemini-3.8-flash-high/medium` (medium이 7명 기본값), `gemini-3.1-pro-high`, `claude-opus-4-6-thinking` | 15분 |
 | `gemini-3.7-flash-high` | 10분 |
 | `gemini-3.1-pro-low`, `gpt-oss-120b-medium`, `claude-sonnet-4-6` | 10분 |
-| `claude-opus-4-6-thinking` | 15분 |
-| `gemini-3.5/3.6-flash-*`, `gemini-3.7-flash-medium/low` | 5분 |
+| `gemini-3.8-flash-low`, `gemini-3.6-flash-*`, `gemini-3.7-flash-medium/low` | 5분 |
 | `opus`, `sonnet` (claude -p) | 5분 |
 
 agy는 단순 파일 읽기 1건에도 실측 147초가 걸린다. 짧게 잡지 말 것.
@@ -342,11 +346,11 @@ agy는 단순 파일 읽기 1건에도 실측 147초가 걸린다. 짧게 잡지
 | chain | experts 2개 이상 | error |
 | parallel/synthesize | experts 2개 이상 권장 | warning |
 
-## CLI 제약 (실측 기준, 2026-08-07)
+## CLI 제약 (실측 기준, 2026-09-03)
 
 코드를 고치기 전에 반드시 알아야 하는 것들. 전부 실제 CLI 출력으로 확인했다.
 
-### agy 1.1.11
+### agy 1.1.24
 - `--output-format json`이 stdout으로 정상 출력한다. (1.0.x의 임시파일 우회는 폐기됐다)
 - **에러도 exit 1과 함께 정상 JSON 봉투로 나온다** → exit code를 1차 신호로 쓰지 말 것
 - **툴 권한 자동 거부 시 `status:"SUCCESS"` + `response:""`** 를 반환하고
@@ -357,14 +361,23 @@ agy는 단순 파일 읽기 1건에도 실측 147초가 걸린다. 짧게 잡지
   역할 게이트는 `--sandbox`가 담당한다
 - stdin 프롬프트 모드가 없어 프롬프트가 argv를 탄다 → Windows 32767자 상한.
   24000자 초과분만 임시파일로 우회한다
+- 1.1.20: print mode가 benign tool error/permission denial을 non-zero exit로 취급하던
+  문제가 수정됐다. 우리는 exit code로 판정하지 않으므로(`classifyAgy`는 preamble
+  정규식) 영향 없음. deny-probe 실측 exit=0 확인
+- 1.1.24 `agy models`에서 `gemini-3.5-flash-*`가 사라지고 `gemini-3.8-flash-*`가 추가됐다
+- `--json-schema`(구조화 출력), `--input-format stream-json`(세션 유지 멀티턴) 존재 — 미사용
 
-### codex 0.146.1
+### codex 0.149.1
 - `-o/--output-last-message <FILE>`이 최종 답변만 정확히 기록한다
 - `--json`은 토큰 사용량(`turn.completed.usage`)과 error item 수집용으로 병행
 - **`item.type === 'error'`는 실패 신호가 아니다.** 사용자 `~/.codex/config.toml`의
   deprecated `features.codex_hooks`가 매 실행 error item을 하나씩 만든다
 - `--strict-config` 금지(그 deprecated 키가 치명적이 된다), `--ignore-user-config` 금지(인증이 날아간다)
-- reasoning effort는 CLI 플래그가 없고 `-c model_reasoning_effort=high`로만 지정한다
+- reasoning effort는 CLI 플래그가 없고 `-c model_reasoning_effort=high`로만 지정한다.
+  gpt-5.6 계열도 high를 지원한다(models_cache: low/medium/high/xhigh/max[/ultra])
+- 모델 목록은 `~/.codex/models_cache.json`에서 읽을 수 있다 (2026-09-03: gpt-5.6-sol/terra/luna,
+  gpt-5.5, gpt-5.4, gpt-5.4-mini)
+- `--output-schema <FILE>`(최종 응답 JSON Schema 강제) 존재 — 미사용
 
 ### claude -p (Claude Code 2.1.132)
 - 중첩 세션에서도 동작한다 (예전 제약은 해소됨)
@@ -392,8 +405,8 @@ CLI_CODEX_PATH=codex
 CLI_CLAUDE_PATH=claude
 
 # 전문가별 모델 (미등록 슬러그면 부팅 실패)
-MODEL_STRATEGIST=gpt-5.5
-MODEL_MOMUS=gemini-3.1-pro-high
+MODEL_STRATEGIST=gpt-5.6-terra
+MODEL_MOMUS=gemini-3.8-flash-medium
 
 # Claude opt-in 비용 상한 (USD/호출, 0이면 무제한)
 CLAUDE_MAX_BUDGET_USD=1.0

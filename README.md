@@ -130,10 +130,10 @@ CLI 레벨에서 read-only가 강제되므로, 프롬프트로 지시해도 파�
 | 전문가 | 모델 | 역할 | 폴백 |
 |--------|------|------|------|
 | `strategist` | GPT | 아키텍처 설계, 디버깅 전략 | codereview → momus |
-| `codereview` | Gemini Pro + GPT | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬 리뷰) | strategist → momus |
-| `frontend` | Gemini Pro | UI/UX, 컴포넌트 설계 | strategist → momus |
+| `codereview` | Gemini Flash + GPT | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬 리뷰) | strategist → momus |
+| `frontend` | Gemini Flash | UI/UX, 컴포넌트 설계 | strategist → momus |
 | `metis` | GPT | 전략적 계획, 문제 분해 | strategist → codereview |
-| `momus` | Gemini Pro | 비판적 분석, 품질 평가 | codereview → strategist |
+| `momus` | Gemini Flash | 비판적 분석, 품질 평가 | codereview → strategist |
 
 ### 특화 전문가 (7명)
 
@@ -143,7 +143,7 @@ CLI 레벨에서 read-only가 강제되므로, 프롬프트로 지시해도 파�
 | `tester` | GPT | TDD/테스트 전략 | codereview → strategist |
 | `data` | GPT | DB 설계, 쿼리 최적화 | strategist → codereview |
 | `devops` | GPT | CI/CD, Docker, K8s | strategist → codereview |
-| `reality_checker` | Gemini Pro | 현실 검증, dead code 탐지 | momus → codereview |
+| `reality_checker` | Gemini Flash | 현실 검증, dead code 탐지 | momus → codereview |
 | `lsp_index_engineer` | GPT | 심볼/참조 분석 | codereview → strategist |
 | `codereview_gpt` | GPT | GPT 코드리뷰 - SOLID/설계/실무 관점 (READ-ONLY) | codereview → momus |
 
@@ -155,14 +155,14 @@ CLI 레벨에서 read-only가 강제되므로, 프롬프트로 지시해도 파�
 |--------|------|
 | `gpt_blank_1` | GPT |
 | `gpt_blank_2` | GPT |
-| `gemini_blank_1` | Gemini Pro |
+| `gemini_blank_1` | Gemini Flash |
 | `gemini_blank_2` | Gemini Flash |
 
 ### 토론 중재자 (1명)
 
 | 전문가 | 모델 | 역할 |
 |--------|------|------|
-| `debate_moderator` | Gemini Pro | 패널 토론 중재 및 최종 요약 |
+| `debate_moderator` | Gemini Flash | 패널 토론 중재 및 최종 요약 |
 
 ---
 
@@ -358,10 +358,11 @@ moderated_debate({
 
 | 모델 | 타임아웃 | 이유 |
 |------|---------|--------|
-| `gpt-5.5` (Codex) | 20분 | `--sandbox` 자율 실행 |
-| Gemini 3.1 Pro (High) | 15분 | agy 자율 실행 |
-| Gemini 3.5/3.6 Flash | 5분 | agy 자율 실행 |
-| 기타 | 1분 | 기본값 |
+| `gpt-5.6-*` / `gpt-5.5` (Codex) | 20분 | `--sandbox` 자율 실행 |
+| Gemini 3.8 Flash (High/Medium — Medium이 기본값), 3.1 Pro (High) | 15분 | agy 자율 실행 |
+| Gemini 3.8 Flash (Low), 3.6/3.7 Flash | 5분 | agy 자율 실행 |
+
+정확한 값은 `src/services/providers/model-registry.ts`가 단일 소스다.
 
 ---
 
@@ -397,7 +398,7 @@ llm-router-mcp/
 
 ### 지원 CLI 도구
 
-- `agy` — Gemini 3.1 Pro / 3.6 Flash 등 (리뷰/분석 전용)
+- `agy` — Gemini 3.8 Flash 등 (리뷰/분석 전용, Gemini 3.1 Pro·3.7/3.6 Flash는 오버라이드용)
 - `codex` — GPT 계열 모델 (`implementer`만 코드 변경 가능)
 
 > **Note**: `claude` CLI는 사용하지 않습니다. Claude Code가 직접 Claude 역할을 수행합니다.
