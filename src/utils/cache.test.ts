@@ -10,7 +10,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 
 import { extractReferencedFiles, fingerprintFiles, fingerprintReferencedFiles } from './cache.js';
 
@@ -130,5 +130,18 @@ describe('fingerprintFiles', () => {
 
   test('없는 파일도 throw하지 않는다', () => {
     assert.notEqual(fingerprintFiles([join(tmpdir(), 'nope-does-not-exist.ts')]), '');
+  });
+});
+
+describe('extractReferencedFiles — 디렉터리 없는 파일명', () => {
+  test('루트 파일(README.md 류)도 잡는다 (2026-09-03 스레드 E2E에서 놓쳤던 케이스)', () => {
+    const ws = makeWorkspace();
+    try {
+      const found = extractReferencedFiles('a.ts 와 b.ts 를 리뷰해줘. 버전 v2.5.1, e.g. node.js', ws)
+        .map((p) => basename(p));
+      assert.deepEqual(found.sort(), ['a.ts', 'b.ts']);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 });

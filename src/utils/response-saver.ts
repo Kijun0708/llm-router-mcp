@@ -31,6 +31,8 @@ interface ExpertInfo {
   fellBack?: boolean;
   cached?: boolean;
   actualExpert?: string;
+  /** 이어갈 스레드 ID (continuation_id). */
+  continuationId?: string;
 }
 
 interface WrapOptions {
@@ -129,6 +131,7 @@ function generateSummary(
     `- **전문가**: ${expertLabel}${modelLabel}${statusStr}`,
     `- **응답 길이**: ${lengthFormatted}자`,
     `- **파일**: \`${meta.relativePath}\``,
+    ...(expertInfo?.continuationId ? [`- **continuation_id**: \`${expertInfo.continuationId}\``] : []),
     '',
     '### 미리보기',
     `> ${previewLines}`,

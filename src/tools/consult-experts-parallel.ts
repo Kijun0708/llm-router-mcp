@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { experts } from "../experts/index.js";
 import { callExpertsParallel } from "../services/expert-router.js";
+import { threadStore, THREAD_ID_RE } from "../services/thread-store.js";
 import { sessionMemory } from "../services/session-memory.js";
 import { wrapMcpResponse } from "../utils/response-saver.js";
 import { logger } from "../utils/logger.js";
@@ -42,6 +43,10 @@ export const consultExpertsParallelSchema = z.object({
   skip_cache: z.boolean()
     .default(false)
     .describe("캐시 무시하고 새로 호출"),
+  continuation_id: z.string()
+    .regex(THREAD_ID_RE, "continuation_id 형식이 아닙니다 (t_…)")
+    .optional()
+    .describe("이전 응답의 continuation_id. 모든 전문가가 그 대화 이력을 이어받고, 응답이 같은 스레드에 기록됩니다"),
 }).strict();
 
 export const consultExpertsParallelTool = {
@@ -83,6 +88,11 @@ export async function handleConsultExpertsParallel(
     // 각 전문가 호출 시작 시간 기록
     const callStartTimes = params.experts.map(() => Date.now());
 
+    // 스레드는 호출 전에 하나만 열고 모든 전문가가 공유한다. 각 호출은 자기 질문/답을
+    // 그 스레드에 기록하므로, 병렬 중에는 서로의 답을 보지 않고 완료 후부터 이어진다.
+    const threadId = (params.continuation_id && threadStore.get(params.continuation_id)?.thread_id)
+      ?? threadStore.create(params.experts[0].expert, 'consult_experts_parallel').thread_id;
+
     const results = await callExpertsParallel(
       params.experts.map((e) => ({
         expertId: e.expert,
@@ -90,6 +100,7 @@ export async function handleConsultExpertsParallel(
           ? `[페르소나 지정]\n${e.persona}\n\n[질문]\n${e.question}`
           : e.question,
         context: params.context,
+        extras: { continuationId: threadId, threadTool: 'consult_experts_parallel' },
       }))
     );
 
@@ -145,11 +156,14 @@ export async function handleConsultExpertsParallel(
       fellBacks: results.filter(r => r.fellBack).length,
     }, 'Parallel expert consultation completed');
 
+    response += `_🧵 continuation_id: \`${threadId}\`_\n`;
+
     return wrapMcpResponse(response, {
       toolName: 'consult_experts_parallel',
       isWorkflow: true,
       expertInfo: {
         name: `Parallel (${results.map(r => r.actualExpert).join(', ')})`,
+        continuationId: threadId,
       },
     });
 

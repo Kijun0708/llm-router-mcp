@@ -10,6 +10,7 @@ import { logger } from '../utils/logger.js';
 import { executeHooks } from '../hooks/index.js';
 import { wrapWithPreamble, hasPreamble } from '../utils/worker-preamble.js';
 import type { JsonSchema } from '../utils/structured-output.js';
+import { threadStore, snapshotReferencedFiles } from './thread-store.js';
 
 // ============================================================================
 // Error Classification for Fallback Decision
@@ -78,10 +79,62 @@ export interface WorkflowCallOptions {
 export interface ExpertCallExtras {
   /** 최종 응답 JSON Schema. 결과는 ExpertResponse.structured. */
   outputSchema?: JsonSchema;
-  /** 이어갈 스레드 ID. */
+  /**
+   * 이어갈 스레드 ID. 유효하면 이전 턴이 "[이전 대화]" 블록으로 프롬프트 앞에 붙고,
+   * 이번 호출의 질문/답이 그 스레드에 기록된다. 만료/미존재면 새 스레드를 연다.
+   */
   continuationId?: string;
+  /** continuationId 없이도 새 스레드를 열어 ID를 돌려받고 싶을 때 true. */
+  thread?: boolean;
+  /** 스레드를 만든 툴 이름 (표시용). */
+  threadTool?: string;
+  /** 파일 지문 계산 기준 디렉터리. 기본 process.cwd(). */
+  workspaceDir?: string;
   /** agy 지속 세션 키 (파일럿). */
   sessionKey?: string;
+}
+
+/**
+ * 스레드 열기. continuationId가 유효하면 그 스레드의 이력 블록을, 아니면(그리고
+ * thread=true면) 새 스레드를 만든다. 폴백 전문가도 같은 이력을 받아야 하므로
+ * cliproxy-client가 아니라 폴백 루프 바깥인 여기서 한 번만 계산한다.
+ */
+function openThread(
+  extras: ExpertCallExtras | undefined,
+  expertId: string,
+  cwd: string
+): { threadId?: string; history: string } {
+  if (!extras) return { history: '' };
+  if (extras.continuationId) {
+    const existing = threadStore.get(extras.continuationId);
+    if (existing) {
+      return { threadId: existing.thread_id, history: threadStore.buildHistoryBlock(existing.thread_id, cwd) };
+    }
+    logger.warn({ continuationId: extras.continuationId, expertId }, 'continuation_id not found or expired, starting a new thread');
+    return { threadId: threadStore.create(expertId, extras.threadTool ?? 'consult_expert').thread_id, history: '' };
+  }
+  if (extras.thread) {
+    return { threadId: threadStore.create(expertId, extras.threadTool ?? 'consult_expert').thread_id, history: '' };
+  }
+  return { history: '' };
+}
+
+/** 성공한 호출의 질문/답을 스레드에 기록하고 응답에 continuationId를 붙인다. */
+function finishThread(
+  threadId: string | undefined,
+  userPrompt: string,
+  context: string | undefined,
+  result: ExpertResponse,
+  cwd: string
+): ExpertResponse {
+  if (!threadId) return result;
+  const userText = context ? `${userPrompt}\n\n[컨텍스트]\n${context}` : userPrompt;
+  const now = new Date().toISOString();
+  threadStore.addTurns(threadId, [
+    { role: 'user', content: userText, ...snapshotReferencedFiles(userText, cwd), timestamp: now },
+    { role: 'assistant', content: result.response, expert: result.actualExpert, model: result.actualModel, timestamp: now },
+  ]);
+  return { ...result, continuationId: threadId };
 }
 
 export async function callExpertWithFallback(
@@ -126,9 +179,17 @@ export async function callExpertWithFallback(
     : context;
 
   // Worker Preamble 적용 (orchestrate 모드에서만)
-  const finalPrompt = (applyPreamble && !hasPreamble(prompt))
+  const basePrompt = (applyPreamble && !hasPreamble(prompt))
     ? wrapWithPreamble(prompt)
     : prompt;
+
+  // continuation_id 스레드: 이전 대화를 프롬프트 앞에 붙인다 (폴백 전문가도 동일).
+  const threadCwd = extras?.workspaceDir ?? process.cwd();
+  const { threadId, history } = openThread(extras, expertId, threadCwd);
+  const finalPrompt = history ? `${history}\n\n${basePrompt}` : basePrompt;
+  if (threadId) {
+    logger.debug({ expertId, threadId, historyChars: history.length }, 'Thread attached to expert call');
+  }
 
   try {
     const result = await callExpert(expert, finalPrompt, {
@@ -149,7 +210,7 @@ export async function callExpertWithFallback(
       ...workflowOptions
     });
 
-    return result;
+    return finishThread(threadId, basePrompt, finalContext, result, threadCwd);
   } catch (error) {
     const primaryError = error as Error;
     const { shouldFallback: primaryShouldFallback, reason: primaryReason } = shouldAttemptFallback(primaryError);
@@ -250,11 +311,11 @@ export async function callExpertWithFallback(
           ...workflowOptions
         });
 
-        return {
+        return finishThread(threadId, basePrompt, finalContext, {
           ...result,
           fellBack: true,
           actualExpert: fallbackId
-        };
+        }, threadCwd);
       } catch (fallbackError) {
         const fbError = fallbackError as Error;
         const { shouldFallback, reason } = shouldAttemptFallback(fbError);
@@ -380,9 +441,17 @@ export async function callExpertWithToolsAndFallback(
     : context;
 
   // Worker Preamble 적용 (orchestrate 모드에서만)
-  const finalPrompt = (applyPreamble && !hasPreamble(prompt))
+  const basePrompt = (applyPreamble && !hasPreamble(prompt))
     ? wrapWithPreamble(prompt)
     : prompt;
+
+  // continuation_id 스레드: 이전 대화를 프롬프트 앞에 붙인다 (폴백 전문가도 동일).
+  const threadCwd = extras?.workspaceDir ?? process.cwd();
+  const { threadId, history } = openThread(extras, expertId, threadCwd);
+  const finalPrompt = history ? `${history}\n\n${basePrompt}` : basePrompt;
+  if (threadId) {
+    logger.debug({ expertId, threadId, historyChars: history.length }, 'Thread attached to expert call');
+  }
 
   try {
     const result = await callExpertWithTools(expert, finalPrompt, {
@@ -408,7 +477,7 @@ export async function callExpertWithToolsAndFallback(
       ...workflowOptions
     });
 
-    return result;
+    return finishThread(threadId, basePrompt, finalContext, result, threadCwd);
   } catch (error) {
     const primaryError = error as Error;
     const { shouldFallback: primaryShouldFallback, reason: primaryReason } = shouldAttemptFallback(primaryError);
@@ -514,11 +583,11 @@ export async function callExpertWithToolsAndFallback(
           ...workflowOptions
         });
 
-        return {
+        return finishThread(threadId, basePrompt, finalContext, {
           ...result,
           fellBack: true,
           actualExpert: fallbackId
-        };
+        }, threadCwd);
       } catch (fallbackError) {
         const fbError = fallbackError as Error;
         const { shouldFallback, reason } = shouldAttemptFallback(fbError);

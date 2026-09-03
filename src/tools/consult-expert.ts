@@ -9,6 +9,7 @@ import { sessionMemory } from "../services/session-memory.js";
 import { startBackgroundTask } from "../services/background-manager.js";
 import { TimeoutError } from "../services/cliproxy-client.js";
 import { isKnownModel, MODELS } from "../services/providers/index.js";
+import { THREAD_ID_RE } from "../services/thread-store.js";
 import { wrapMcpResponse } from "../utils/response-saver.js";
 import { logger } from "../utils/logger.js";
 
@@ -263,7 +264,16 @@ export const consultExpertSchema = z.object({
 
   use_tools: z.boolean()
     .default(true)
-    .describe("전문가가 웹 검색, 문서 조회 등 도구를 사용할 수 있게 함 (기본: true)")
+    .describe("전문가가 웹 검색, 문서 조회 등 도구를 사용할 수 있게 함 (기본: true)"),
+
+  continuation_id: z.string()
+    .regex(THREAD_ID_RE, "continuation_id 형식이 아닙니다 (t_…)")
+    .optional()
+    .describe(
+      "이전 응답 끝에 붙은 continuation_id. 넘기면 그 대화의 이전 질문/답이 프롬프트 앞에 " +
+      "이어 붙고(파일이 바뀌었으면 [변경됨] 표시), 이번 응답도 같은 스레드에 기록됩니다. " +
+      "리뷰 → 수정 → 재리뷰, 다른 전문가에게 '위 답의 약점은?' 같은 후속 질문에 쓰세요."
+    )
 }).strict();
 
 export const consultExpertTool = {
@@ -385,7 +395,9 @@ export async function handleConsultExpert(params: z.infer<typeof consultExpertSc
       params.image_path,
       false,        // applyPreamble
       undefined,    // workflowOptions
-      params.model  // 명시 모델 (1차 전문가에만 적용)
+      params.model, // 명시 모델 (1차 전문가에만 적용)
+      // 항상 스레드를 연다 — 모든 응답에 continuation_id가 붙어야 후속 질문에 쓸 수 있다.
+      { continuationId: params.continuation_id, thread: true, threadTool: 'consult_expert' }
     );
 
     // 전문가 응답을 세션 메모리에 저장
@@ -437,6 +449,11 @@ export async function handleConsultExpert(params: z.infer<typeof consultExpertSc
       response += `\n\n_📦 캐시된 응답 (${result.latencyMs}ms)_`;
     }
 
+    // 후속 질문용 스레드 ID
+    if (result.continuationId) {
+      response += `\n\n_🧵 continuation_id: \`${result.continuationId}\`_`;
+    }
+
     // 이미지 분석 알림
     if (params.image_path) {
       response += `\n\n_🖼️ 이미지 분석: ${params.image_path}_`;
@@ -460,6 +477,7 @@ export async function handleConsultExpert(params: z.infer<typeof consultExpertSc
         fellBack: result.fellBack,
         cached: result.cached,
         actualExpert: result.actualExpert,
+        continuationId: result.continuationId,
       }
     });
 

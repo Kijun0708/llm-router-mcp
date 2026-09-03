@@ -10,10 +10,11 @@
  */
 
 import { z } from "zod";
-import { callExpertsParallel, WorkflowCallOptions } from "../services/expert-router.js";
+import { callExpertsParallel, WorkflowCallOptions, type ExpertCallExtras } from "../services/expert-router.js";
 import { startBackgroundWorkflow } from "../services/background-manager.js";
 import { SESSION_ID } from "../session.js";
 import { parseStructuredText, validateStructured, type JsonSchema } from "../utils/structured-output.js";
+import { threadStore, THREAD_ID_RE } from "../services/thread-store.js";
 
 // ============================================================================
 // 구조화 출력 스키마
@@ -129,7 +130,12 @@ export const reviewCodeSchema = z.object({
 
   parallel: z.boolean()
     .default(true)
-    .describe("[deprecated] 항상 병렬 실행")
+    .describe("[deprecated] 항상 병렬 실행"),
+
+  continuation_id: z.string()
+    .regex(THREAD_ID_RE, "continuation_id 형식이 아닙니다 (t_…)")
+    .optional()
+    .describe("이전 review_code/consult_expert 응답의 continuation_id. 넘기면 이전 리뷰를 이어받아 재리뷰한다")
 }).strict().refine(
   (data) => data.code || (data.files && data.files.length > 0),
   { message: "code 또는 files 중 하나는 필수입니다" }
@@ -251,15 +257,20 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
     contextSection = `\n\n리뷰 전에 먼저 이 문서들을 읽어:\n${params.context_docs.map(d => `- ${d}`).join('\n')}`;
   }
 
+  // continuation_id: 이어받는 스레드가 있으면 그 이력(예: 이전 리뷰)을 각 리뷰어가 본다.
+  // 없으면 새 스레드를 열어 이번 리뷰 6턴을 기록하고 ID를 돌려준다 → 수정 후 재리뷰에 사용.
+  const threadId = (params.continuation_id && threadStore.get(params.continuation_id)?.thread_id)
+    ?? threadStore.create('codereview', 'review_code').thread_id;
+
   // 백그라운드 executor
   const executor = async () => {
     const startTime = Date.now();
     const workflowId = `review_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const workflowOptions: WorkflowCallOptions = { workflowId, workflowType: 'review_code', callPhase: 'parallel_review', sessionId: SESSION_ID };
 
-    type ReviewCall = { expertId: string; prompt: string; extras: { outputSchema: JsonSchema } };
+    type ReviewCall = { expertId: string; prompt: string; extras: ExpertCallExtras };
     const calls: ReviewCall[] = [];
-    const extras = { outputSchema: REVIEW_FINDINGS_SCHEMA };
+    const extras: ExpertCallExtras = { outputSchema: REVIEW_FINDINGS_SCHEMA, continuationId: threadId, threadTool: 'review_code' };
 
     for (let i = 0; i < perspectives; i++) {
       const perspective = PERSPECTIVES[i];
@@ -364,10 +375,11 @@ export async function handleReviewCode(params: z.infer<typeof reviewCodeSchema>)
       text: `## 코드 리뷰 시작 (백그라운드)\n\n`
         + `- **task_id**: \`${task.id}\`\n`
         + `- **관점**: ${perspectives}관점 × GPT+Gemini = ${totalAgents} 에이전트\n`
-        + `- **대상**: ${targetDesc}\n\n`
+        + `- **대상**: ${targetDesc}\n`
+        + `- **continuation_id**: \`${threadId}\` (수정 후 재리뷰 시 넘기면 이전 리뷰를 이어받음)\n\n`
         + `결과 확인: \`background_expert_result({ task_id: "${task.id}" })\``,
     }],
-    structuredContent: { task_id: task.id, perspectives, agents: totalAgents },
+    structuredContent: { task_id: task.id, perspectives, agents: totalAgents, continuation_id: threadId },
   };
 }
 
@@ -376,4 +388,5 @@ export const reviewCodeOutputShape = {
   task_id: z.string(),
   perspectives: z.number().int(),
   agents: z.number().int(),
+  continuation_id: z.string(),
 };

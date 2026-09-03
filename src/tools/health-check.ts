@@ -12,6 +12,7 @@ import { getDashboardInfo } from "../dashboard-server/index.js";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { threadStore } from "../services/thread-store.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -102,6 +103,10 @@ export async function handleHealthCheck(params: z.infer<typeof healthCheckSchema
     const rw = expert.sandbox === 'workspace-write' ? ' ✏️' : '';
     output += `- **${id}**: \`${expert.model}\` (${expert.provider})${rw} ${mark}\n`;
   }
+
+  const threadStats = threadStore.stats();
+  output += `\n### 대화 스레드 (continuation_id)\n`;
+  output += `- 활성 ${threadStats.threads}개 / ${threadStats.turns}턴 (TTL 3시간, \`${threadStats.dataFile}\`)\n`;
   output += '\n';
 
   // 한도 차단 현황

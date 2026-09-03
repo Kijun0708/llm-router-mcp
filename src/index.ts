@@ -13,6 +13,7 @@ import { validateExpertRegistry } from "./experts/index.js";
 import { setupHookSystem } from "./hooks/index.js";
 import { initializeHud, shutdownHud } from "./hud/index.js";
 import { shutdownPersistence } from "./services/background-manager.js";
+import { threadStore } from "./services/thread-store.js";
 import { startDashboardServer, shutdownDashboardServer } from "./dashboard-server/index.js";
 
 // New tool registrations
@@ -576,6 +577,7 @@ async function main() {
   const gracefulShutdown = () => {
     shutdownDashboardServer(); // 대시보드 정리
     shutdownPersistence();     // 백그라운드 작업 상태 저장
+    threadStore.shutdown();    // continuation_id 스레드 저장
     shutdownHud();             // HUD 정리
   };
   process.on('exit', gracefulShutdown);

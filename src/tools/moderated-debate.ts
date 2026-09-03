@@ -5,6 +5,7 @@ import { callExpertWithFallback, WorkflowCallOptions } from '../services/expert-
 import { SESSION_ID } from '../session.js';
 import { logger } from '../utils/logger.js';
 import { parseStructuredText, validateStructured, type JsonSchema } from '../utils/structured-output.js';
+import { threadStore, THREAD_ID_RE } from '../services/thread-store.js';
 
 // ── 구조화 출력 스키마 ──────────────────────────────────────────────────────
 // 페르소나 설계는 예전에 자유 텍스트에서 JSON 배열을 긁어내다 실패하면 기본 페르소나로
@@ -103,7 +104,11 @@ export const moderatedDebateSchema = z.object({
   context: z.string().optional().describe('추가 컨텍스트'),
   repeat_count: z.number().min(1).max(3).default(1).optional().describe('종합 후 다시 묻는 반복 횟수'),
   skip_cache: z.boolean().default(false).optional().describe('캐시 사용 안 함'),
-  include_transcript: z.boolean().default(true).optional().describe('라운드별 응답 포함')
+  include_transcript: z.boolean().default(true).optional().describe('라운드별 응답 포함'),
+  continuation_id: z.string()
+    .regex(THREAD_ID_RE, 'continuation_id 형식이 아닙니다 (t_…)')
+    .optional()
+    .describe('이전 응답의 continuation_id. 토론 결론(안건 + 최종 판정)이 그 스레드에 기록돼 후속 질문에 쓸 수 있다')
 });
 
 type ModeratedDebateParams = z.infer<typeof moderatedDebateSchema>;
@@ -434,7 +439,8 @@ async function buildFinalSummary(
 
 async function executeModeratedDebate(
   params: ModeratedDebateParams,
-  debateId: string
+  debateId: string,
+  threadId?: string
 ): Promise<{ text: string; structured: Record<string, unknown> }> {
   const startedAt = Date.now();
   const workflowOptions: WorkflowCallOptions = { workflowId: debateId, workflowType: 'moderated_debate', sessionId: SESSION_ID };
@@ -556,9 +562,20 @@ async function executeModeratedDebate(
     }
   }
 
+  // 스레드에는 라운드 원문이 아니라 안건과 최종 판정만 남긴다 — 후속 질문이 결론을 이어받으면 충분하고,
+  // 라운드마다 참가자 프롬프트에 토론 전체를 재주입하면 프롬프트가 폭증한다.
+  if (threadId) {
+    const now = new Date().toISOString();
+    threadStore.addTurns(threadId, [
+      { role: 'user', content: `[moderated_debate] 안건: ${params.agenda}${params.context ? `\n\n${params.context}` : ''}`, timestamp: now },
+      { role: 'assistant', content: finalSummary.text, expert: 'debate_moderator', timestamp: now },
+    ]);
+  }
+
   return {
     text: response,
     structured: {
+      continuation_id: threadId ?? null,
       verdict: finalSummary.verdict ?? null,
       participants: participants.map((p) => ({ expert_id: p.expertId, persona: p.persona ?? null, focus: p.focus ?? null })),
       rounds: [
@@ -582,9 +599,12 @@ export function handleModeratedDebate(params: ModeratedDebateParams): { content:
     repeatCount: params.repeat_count ?? 1
   }, 'Starting moderated debate in background');
 
+  const threadId = (params.continuation_id && threadStore.get(params.continuation_id)?.thread_id)
+    ?? threadStore.create('debate_moderator', 'moderated_debate').thread_id;
+
   const task = startBackgroundWorkflow(
     `moderated_debate:${params.agenda.substring(0, 30)}`,
-    () => executeModeratedDebate(params, debateId),
+    () => executeModeratedDebate(params, debateId, threadId),
     debateId
   );
 
@@ -596,7 +616,8 @@ export function handleModeratedDebate(params: ModeratedDebateParams): { content:
         `**참여자 수**: ${params.participants?.length ?? params.participant_count}\n` +
         `**페르소나 부여**: ${params.participants ? '수동' : '자동'}\n` +
         `**재질의 횟수**: ${params.repeat_count ?? 1}\n` +
-        `**작업 ID**: \`${task.id}\`\n\n` +
+        `**작업 ID**: \`${task.id}\`\n` +
+        `**continuation_id**: \`${threadId}\` (완료 후 결론을 이어받는 후속 질문에 사용)\n\n` +
         `### 결과 조회 방법\n` +
         `\`\`\`\n` +
         `background_expert_result(task_id="${task.id}")\n` +
