@@ -4,7 +4,8 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { scanCodexNdjson } from './codex-parse.js';
+import { scanCodexNdjson, unwrapCodexErrorMessage } from './codex-parse.js';
+import { classifyCodexFailure } from './codex-provider.js';
 
 /**
  * 실측: codex exec - --json --sandbox read-only --skip-git-repo-check --ephemeral -o file
@@ -18,6 +19,22 @@ const REAL_RUN = [
   `{"type":"turn.started"}`,
   `{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"PROBE_OK"}}`,
   `{"type":"turn.completed","usage":{"input_tokens":21255,"cached_input_tokens":1408,"cache_write_input_tokens":0,"output_tokens":18,"reasoning_output_tokens":9}}`,
+].join('\n');
+
+/**
+ * 실측 (2026-10-26 codex 0.164.0): 목록에서 사라진 모델로 호출하면 exit 1.
+ *   echo "Reply with just: OK" | codex exec - --json --model gpt-5.5 --sandbox read-only \
+ *     --skip-git-repo-check --ephemeral -c model_reasoning_effort=high
+ * stderr는 비어 있다. item_0는 무해한 advisory 경고이고, 진짜 원인은 최상위 error와
+ * turn.failed에 API 응답 JSON을 한 번 더 감싼 문자열로 온다. 0.154.0에서 gpt-6.1-sol을
+ * 불렀을 때도 같은 모양이었다.
+ */
+const MODEL_NOT_FOUND_RUN = [
+  `{"type":"thread.started","thread_id":"01a1773f-381d-7ac0-8c73-f2886bc6840c"}`,
+  `{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for \`gpt-5.5\` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}`,
+  `{"type":"turn.started"}`,
+  `{"type":"error","message":"{\\"type\\":\\"error\\",\\"status\\":400,\\"error\\":{\\"type\\":\\"invalid_request_error\\",\\"message\\":\\"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.\\",\\"code\\":\\"model_not_found\\"}}"}`,
+  `{"type":"turn.failed","error":{"message":"{\\"type\\":\\"error\\",\\"status\\":400,\\"error\\":{\\"type\\":\\"invalid_request_error\\",\\"message\\":\\"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.\\",\\"code\\":\\"model_not_found\\"}}"}}`,
 ].join('\n');
 
 describe('scanCodexNdjson', () => {
@@ -90,5 +107,60 @@ describe('scanCodexNdjson', () => {
     const unrecognized = `{"type":"some.new.event","payload":{"text":"이건 답변이 아니다"}}`;
     const scan = scanCodexNdjson(unrecognized);
     assert.equal(scan.lastAgentMessage, undefined);
+  });
+
+  test('정상 실행에는 fatalError가 없다', () => {
+    assert.equal(scanCodexNdjson(REAL_RUN).fatalError, undefined);
+  });
+});
+
+describe('scanCodexNdjson — 턴 실패 원인 (model_not_found 실측)', () => {
+  test('turn.failed의 감싼 JSON을 풀어 fatalError로 낸다', () => {
+    const scan = scanCodexNdjson(MODEL_NOT_FOUND_RUN);
+    assert.equal(
+      scan.fatalError,
+      "[400 model_not_found] The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+    );
+  });
+
+  test('advisory error item은 errors에만 남고 fatalError가 되지 않는다', () => {
+    const scan = scanCodexNdjson(MODEL_NOT_FOUND_RUN);
+    assert.equal(scan.errors.length, 1);
+    assert.match(scan.errors[0], /Model metadata for `gpt-5\.5` not found/);
+    assert.doesNotMatch(scan.fatalError ?? '', /Model metadata/);
+  });
+
+  test('turn.failed가 없으면 마지막 최상위 error 이벤트로 떨어진다', () => {
+    const withoutTurnFailed = MODEL_NOT_FOUND_RUN.split('\n').filter((l) => !l.includes('"turn.failed"')).join('\n');
+    assert.match(scanCodexNdjson(withoutTurnFailed).fatalError ?? '', /^\[400 model_not_found\]/);
+  });
+
+  test('classifyCodexFailure: 실측 출력이 bad_model로 분류된다 (예전엔 unknown)', () => {
+    const scan = scanCodexNdjson(MODEL_NOT_FOUND_RUN);
+    const detail = [scan.fatalError, ...scan.errors].join('\n');
+    assert.equal(classifyCodexFailure(scan.fatalError, detail), 'bad_model');
+    // 예전 경로: advisory 경고만으로 분류하면 unknown이었다
+    assert.equal(classifyCodexFailure(undefined, scan.errors.join('\n')), 'unknown');
+  });
+
+  test('classifyCodexFailure: fatalError가 분류 불가면 전체 진단 텍스트로 떨어진다', () => {
+    assert.equal(classifyCodexFailure('something odd', 'stderr: 429 Too Many Requests'), 'quota');
+  });
+});
+
+describe('unwrapCodexErrorMessage', () => {
+  test('JSON이 아니면 원문 그대로', () => {
+    assert.equal(unwrapCodexErrorMessage('  stream disconnected  '), 'stream disconnected');
+  });
+
+  test('error.message가 없는 JSON도 원문 그대로', () => {
+    assert.equal(unwrapCodexErrorMessage('{"foo":1}'), '{"foo":1}');
+  });
+
+  test('code가 없으면 type을 태그로 쓴다', () => {
+    assert.equal(
+      unwrapCodexErrorMessage('{"status":500,"error":{"type":"server_error","message":"boom"}}'),
+      '[500 server_error] boom'
+    );
   });
 });

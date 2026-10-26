@@ -18,7 +18,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { CliProviderError, type CliProvider, type CliCallParams, type CliCallResult } from './types.js';
 import { spawnCli } from './cli-spawner.js';
 import { scanCodexNdjson } from './codex-parse.js';
-import { classifyErrorText } from '../../utils/errors.js';
+import { classifyErrorText, type ErrorKind } from '../../utils/errors.js';
 import { parseStructuredText } from '../../utils/structured-output.js';
 import { logger } from '../../utils/logger.js';
 import { config } from '../../config.js';
@@ -70,6 +70,15 @@ export function buildCodexArgs(params: CliCallParams, outFile: string, schemaFil
   // --ignore-user-config도 붙이지 않는다: 인증/프로필이 날아간다.
 
   return args;
+}
+
+/**
+ * 턴 실패 원인이 분류되면 그것을 따르고, 아니면 전체 진단 텍스트로 떨어진다.
+ * advisory error item에 우연히 걸리는 단어가 있어도 진짜 원인을 덮지 못하게 한다.
+ */
+export function classifyCodexFailure(fatalError: string | undefined, detail: string): ErrorKind {
+  const kind = classifyErrorText(fatalError);
+  return kind !== 'unknown' ? kind : classifyErrorText(detail);
 }
 
 export class CodexCliProvider implements CliProvider {
@@ -125,9 +134,11 @@ export class CodexCliProvider implements CliProvider {
       const content = fileContent || scan.lastAgentMessage || '';
 
       if (result.exitCode !== 0) {
-        const detail = [result.stderr.trim(), ...scan.errors].filter(Boolean).join('\n') || result.stdout.slice(-2000);
+        // 턴 실패 원인(fatalError)이 진짜 원인이라 맨 앞에 두고 먼저 분류한다.
+        // error item은 advisory라 그 뒤에 진단용으로만 붙인다.
+        const detail = [scan.fatalError, result.stderr.trim(), ...scan.errors].filter(Boolean).join('\n') || result.stdout.slice(-2000);
         throw new CliProviderError(
-          classifyErrorText(detail),
+          classifyCodexFailure(scan.fatalError, detail),
           this.id,
           params.model,
           `Codex CLI 실패 (exit ${result.exitCode}): ${detail || '(출력 없음)'}`,
@@ -136,9 +147,9 @@ export class CodexCliProvider implements CliProvider {
       }
 
       if (!content) {
-        const detail = [result.stderr.trim(), ...scan.errors].filter(Boolean).join('\n');
+        const detail = [scan.fatalError, result.stderr.trim(), ...scan.errors].filter(Boolean).join('\n');
         throw new CliProviderError(
-          classifyErrorText(detail),
+          classifyCodexFailure(scan.fatalError, detail),
           this.id,
           params.model,
           `Codex가 응답을 반환하지 않았습니다. ${detail || '(진단 정보 없음)'}`,

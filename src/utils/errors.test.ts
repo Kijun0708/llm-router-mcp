@@ -36,6 +36,13 @@ describe('classifyErrorText — 판정 순서', () => {
       classifyErrorText('--effort is not supported for model "claude-opus-4-6-thinking"'),
       'bad_model'
     );
+    // codex 0.164.0 실측 (codex-parse가 감싼 JSON을 푼 형태). 400이 있어도 bad_model.
+    assert.equal(
+      classifyErrorText(
+        "[400 model_not_found] The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+      ),
+      'bad_model'
+    );
   });
 
   test('context_overflow가 bad_request보다 먼저 이긴다', () => {

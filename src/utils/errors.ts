@@ -116,6 +116,10 @@ const ORDERED_RULES: Rule[] = [
   { kind: 'bad_model', pattern: /--effort is not supported/i },
   { kind: 'bad_model', pattern: /(unknown|unrecognized|unsupported) model/i },
   { kind: 'bad_model', pattern: /model .* is not recognized/i },
+  // codex 0.164.0 실측: "[400 model_not_found] The 'gpt-5.5' model is not supported
+  // when using Codex with a ChatGPT account." 400이 있어 bad_request보다 먼저여야 한다.
+  { kind: 'bad_model', pattern: /\bmodel_not_found\b/i },
+  { kind: 'bad_model', pattern: /model is not supported/i },
 
   // ── context_overflow (bad_request보다 먼저) ──────────────────────────────
   { kind: 'context_overflow', pattern: /context[\s._-]?(length|window).*(exceed|too)/i },

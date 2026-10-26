@@ -447,6 +447,10 @@ agy는 단순 파일 읽기 1건에도 실측 147초가 걸린다. 짧게 잡지
   기본/`--schema`/`gpt-5.6-terra` 프로브 전부 통과
 - `-o/--output-last-message <FILE>`이 최종 답변만 정확히 기록한다
 - `--json`은 토큰 사용량(`turn.completed.usage`)과 error item 수집용으로 병행
+- **실패 원인은 `turn.failed.error.message`(없으면 최상위 `{"type":"error"}`)에 온다.**
+  API 응답 JSON을 문자열로 한 번 더 감싼 형태라 `codex-parse`가 `[400 model_not_found] …`로
+  풀어 `fatalError`에 담고, 분류는 그것을 먼저 본다. 예전엔 이걸 안 읽어 advisory 경고가
+  실패 메시지가 되고 `unknown`으로 분류됐다 (2026-10-26)
 - **`item.type === 'error'`는 실패 신호가 아니다.** 사용자 `~/.codex/config.toml`의
   deprecated `features.codex_hooks`가 매 실행 error item을 하나씩 만든다
 - `--strict-config` 금지(그 deprecated 키가 치명적이 된다), `--ignore-user-config` 금지(인증이 날아간다)
