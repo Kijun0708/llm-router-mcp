@@ -14,7 +14,7 @@ user-invocable: false
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `strategist` | codex / gpt-5.6-terra | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| `strategist` | codex / gpt-6.1-sol | 아키텍처 설계, 디버깅 전략 | codereview → momus |
 | `codereview` | agy / gemini-3.8-flash-medium | 통합 코드 리뷰 (perspectives로 병렬 리뷰) | strategist → momus |
 | `frontend` | agy / gemini-3.8-flash-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
 
@@ -22,27 +22,27 @@ user-invocable: false
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `metis` | codex / gpt-5.6-terra | 전략적 계획, 문제 분해 | strategist → codereview |
+| `metis` | codex / gpt-6.1-sol | 전략적 계획, 문제 분해 | strategist → codereview |
 | `momus` | agy / gemini-3.8-flash-medium | 비판적 분석, 품질 평가 | codereview → strategist |
 
 #### 특화 전문가 (7명)
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `security` | codex / gpt-5.6-terra | OWASP/CWE 보안 분석 | codereview → strategist |
-| `tester` | codex / gpt-5.6-terra | TDD/테스트 전략 | codereview → strategist |
-| `data` | codex / gpt-5.6-terra | DB 설계, 쿼리 최적화 | strategist → codereview |
-| `devops` | codex / gpt-5.6-terra | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
+| `security` | codex / gpt-6.1-sol | OWASP/CWE 보안 분석 | codereview → strategist |
+| `tester` | codex / gpt-6.1-sol | TDD/테스트 전략 | codereview → strategist |
+| `data` | codex / gpt-6.1-sol | DB 설계, 쿼리 최적화 | strategist → codereview |
+| `devops` | codex / gpt-6.1-sol | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
 | `reality_checker` | agy / gemini-3.8-flash-medium | 현실 검증, dead code 탐지 | momus → codereview |
-| `lsp_index_engineer` | codex / gpt-5.6-terra | 심볼/참조 분석 | codereview → strategist |
-| `codereview_gpt` | codex / gpt-5.6-terra | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| `lsp_index_engineer` | codex / gpt-6.1-sol | 심볼/참조 분석 | codereview → strategist |
+| `codereview_gpt` | codex / gpt-6.1-sol | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
 
 #### 동적 페르소나 (4명) — 토론 전용
 
 | ID | 프로바이더 / 모델 |
 |----|------|
-| `gpt_blank_1` | codex / gpt-5.6-terra |
-| `gpt_blank_2` | codex / gpt-5.6-terra |
+| `gpt_blank_1` | codex / gpt-6.1-sol |
+| `gpt_blank_2` | codex / gpt-6.1-sol |
 | `gemini_blank_1` | agy / gemini-3.8-flash-medium |
 | `gemini_blank_2` | agy / gemini-3.8-flash-medium |
 

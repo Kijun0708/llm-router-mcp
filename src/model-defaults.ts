@@ -18,11 +18,12 @@ export interface ExpertRuntimeDefault {
   sandbox: SandboxMode;
 }
 
-// GPT-5.6 Terra: models_cache "Balanced agentic coding model for everyday work".
-// 2026-09-03 세대 전환. gpt-5.5는 previous-generation으로 레지스트리에 남아 있다.
+// GPT-6.1 Sol: models_cache prio 1 "Latest workhorse model for coding and everyday work".
+// 2026-10-26 세대 전환 (이전: gpt-5.6-terra). gpt-5.6 계열은 레지스트리에 남아 있어
+// consult_expert의 model 오버라이드로 여전히 쓸 수 있다.
 const CODEX_READ: ExpertRuntimeDefault = {
   provider: 'codex',
-  model: 'gpt-5.6-terra',
+  model: 'gpt-6.1-sol',
   sandbox: 'read-only',
 };
 

@@ -12,7 +12,7 @@ LLM Router MCP is a Model Context Protocol (MCP) server that enables multi-LLM c
 
 | Provider | Binary | 서빙 모델 | 역할 |
 |---|---|---|---|
-| `codex` | `codex` (OpenAI Codex CLI) | `gpt-5.6-terra` (sol/luna/5.5 등록) | GPT 전문가 11명 |
+| `codex` | `codex` (OpenAI Codex CLI) | `gpt-6.1-sol` (5.6 sol/terra/luna 등록) | GPT 전문가 11명 |
 | `agy` | `agy` (Antigravity CLI) | Gemini 3.8·3.7·3.6 Flash / 3.1 Pro, Claude 4.6, GPT-OSS | Gemini 전문가 7명 |
 | `claude` | `claude -p` (Claude Code CLI) | `opus`, `sonnet` | **opt-in 전용** |
 
@@ -81,31 +81,31 @@ codex는 `--sandbox read-only`, agy는 `--sandbox`, claude는 `--tools "Read,Gre
 
 | Expert | Provider / Model | Role | Fallbacks |
 |--------|------------------|------|-----------|
-| `strategist` | codex / gpt-5.6-terra | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| `strategist` | codex / gpt-6.1-sol | 아키텍처 설계, 디버깅 전략 | codereview → momus |
 | `codereview` | agy / gemini-3.8-flash-medium | 통합 코드 리뷰 (perspectives로 GPT+Gemini 병렬) | strategist → momus |
 | `frontend` | agy / gemini-3.8-flash-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
-| `metis` | codex / gpt-5.6-terra | 전략적 계획, 문제 분해 | strategist → codereview |
+| `metis` | codex / gpt-6.1-sol | 전략적 계획, 문제 분해 | strategist → codereview |
 | `momus` | agy / gemini-3.8-flash-medium | 비판적 분석, 품질 평가 | codereview → strategist |
 
 #### 특화 전문가 (8명)
 
 | Expert | Provider / Model | Role | Fallbacks |
 |--------|------------------|------|-----------|
-| `security` | codex / gpt-5.6-terra | OWASP/CWE 보안 분석 | codereview → strategist |
-| `tester` | codex / gpt-5.6-terra | TDD/테스트 전략 | codereview → strategist |
-| `data` | codex / gpt-5.6-terra | DB 설계, 쿼리 최적화 | strategist → codereview |
-| `devops` | codex / gpt-5.6-terra | CI/CD, Docker, K8s | strategist → codereview |
+| `security` | codex / gpt-6.1-sol | OWASP/CWE 보안 분석 | codereview → strategist |
+| `tester` | codex / gpt-6.1-sol | TDD/테스트 전략 | codereview → strategist |
+| `data` | codex / gpt-6.1-sol | DB 설계, 쿼리 최적화 | strategist → codereview |
+| `devops` | codex / gpt-6.1-sol | CI/CD, Docker, K8s | strategist → codereview |
 | `reality_checker` | agy / gemini-3.8-flash-medium | 현실 검증, dead code | momus → codereview |
-| `lsp_index_engineer` | codex / gpt-5.6-terra | 심볼/참조 분석 | codereview → strategist |
-| `codereview_gpt` | codex / gpt-5.6-terra | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
-| `implementer` | codex / gpt-5.6-terra | 코드 구현 (**유일한 READ-WRITE**, delegate_task 전용) | strategist → codereview_gpt |
+| `lsp_index_engineer` | codex / gpt-6.1-sol | 심볼/참조 분석 | codereview → strategist |
+| `codereview_gpt` | codex / gpt-6.1-sol | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| `implementer` | codex / gpt-6.1-sol | 코드 구현 (**유일한 READ-WRITE**, delegate_task 전용) | strategist → codereview_gpt |
 
 #### 동적 페르소나 전문가 (4명) - 토론용
 
 | Expert | Provider / Model | Description |
 |--------|------------------|-------------|
-| `gpt_blank_1` | codex / gpt-5.6-terra | OpenAI 범용 |
-| `gpt_blank_2` | codex / gpt-5.6-terra | OpenAI 코드 특화 |
+| `gpt_blank_1` | codex / gpt-6.1-sol | OpenAI 범용 |
+| `gpt_blank_2` | codex / gpt-6.1-sol | OpenAI 코드 특화 |
 | `gemini_blank_1` | agy / gemini-3.8-flash-medium | Google 고성능 |
 | `gemini_blank_2` | agy / gemini-3.8-flash-medium | Google 빠른 응답 |
 
@@ -378,7 +378,7 @@ stdin 닫으면 현재 턴 후 exit 0. 픽스처: `src/services/providers/fixtur
 
 | Model | Timeout |
 |-------|---------|
-| `gpt-5.6-sol/terra/luna`, `gpt-5.5` | 20분 |
+| `gpt-6.1-sol`, `gpt-5.6-sol/terra/luna` | 20분 |
 | `gemini-3.8-flash-high/medium` (medium이 7명 기본값), `gemini-3.1-pro-high`, `claude-opus-4-6-thinking` | 15분 |
 | `gemini-3.7-flash-high` | 10분 |
 | `gemini-3.1-pro-low`, `gpt-oss-120b-medium`, `claude-sonnet-4-6` | 10분 |
@@ -439,16 +439,21 @@ agy는 단순 파일 읽기 1건에도 실측 147초가 걸린다. 짧게 잡지
 - 1.1.24 `agy models`에서 `gemini-3.5-flash-*`가 사라지고 `gemini-3.8-flash-*`가 추가됐다
 - `--json-schema`(구조화 출력), `--input-format stream-json`(세션 유지 멀티턴) 존재 — 미사용
 
-### codex 0.149.1
+### codex 0.164.0 (아래 제약 대부분은 0.149.1에서 실측)
+- **gpt-6.1-sol은 codex 0.164.0 이상이 필요하다.** 0.154.0은 `gpt-6.1-sol`/`gpt-6-sol`을
+  400 `model_not_found`("not supported when using Codex with a ChatGPT account")로 거부했다
+  (`gpt-6-astra`는 통과). `models_cache.json`의 `client_version`이 설치된 codex보다 높으면
+  목록에 보이는 모델이 실제로는 막혀 있을 수 있다. 2026-10-26 0.164.0으로 올린 뒤
+  기본/`--schema`/`gpt-5.6-terra` 프로브 전부 통과
 - `-o/--output-last-message <FILE>`이 최종 답변만 정확히 기록한다
 - `--json`은 토큰 사용량(`turn.completed.usage`)과 error item 수집용으로 병행
 - **`item.type === 'error'`는 실패 신호가 아니다.** 사용자 `~/.codex/config.toml`의
   deprecated `features.codex_hooks`가 매 실행 error item을 하나씩 만든다
 - `--strict-config` 금지(그 deprecated 키가 치명적이 된다), `--ignore-user-config` 금지(인증이 날아간다)
 - reasoning effort는 CLI 플래그가 없고 `-c model_reasoning_effort=high`로만 지정한다.
-  gpt-5.6 계열도 high를 지원한다(models_cache: low/medium/high/xhigh/max[/ultra])
-- 모델 목록은 `~/.codex/models_cache.json`에서 읽을 수 있다 (2026-09-03: gpt-5.6-sol/terra/luna,
-  gpt-5.5, gpt-5.4, gpt-5.4-mini)
+  gpt-6.1-sol·gpt-5.6 계열 모두 high를 지원한다(models_cache: low/medium/high/xhigh/max/ultra)
+- 모델 목록은 `~/.codex/models_cache.json`에서 읽을 수 있다 (2026-10-26, codex 0.164.0: gpt-6.1-sol,
+  gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol/terra/luna. gpt-5.5/5.4는 사라졌다)
 - `--output-schema <FILE>`(최종 응답 JSON Schema 강제) 존재 — 미사용
 
 ### claude -p (Claude Code 2.1.132)
@@ -477,7 +482,7 @@ CLI_CODEX_PATH=codex
 CLI_CLAUDE_PATH=claude
 
 # 전문가별 모델 (미등록 슬러그면 부팅 실패)
-MODEL_STRATEGIST=gpt-5.6-terra
+MODEL_STRATEGIST=gpt-6.1-sol
 MODEL_MOMUS=gemini-3.8-flash-medium
 
 # Claude opt-in 비용 상한 (USD/호출, 0이면 무제한)

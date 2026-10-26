@@ -361,7 +361,7 @@ moderated_debate({
 
 | 모델 | 타임아웃 | 이유 |
 |------|---------|--------|
-| `gpt-5.6-*` / `gpt-5.5` (Codex) | 20분 | `--sandbox` 자율 실행 |
+| `gpt-6.1-sol` / `gpt-5.6-*` (Codex) | 20분 | `--sandbox` 자율 실행 |
 | Gemini 3.8 Flash (High/Medium — Medium이 기본값), 3.1 Pro (High) | 15분 | agy 자율 실행 |
 | Gemini 3.8 Flash (Low), 3.6/3.7 Flash | 5분 | agy 자율 실행 |
 

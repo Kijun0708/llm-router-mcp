@@ -165,11 +165,11 @@ describe('EXPERT_RUNTIME_DEFAULTS — 2026-09-03 세대 전환 결정', () => {
     assert.deepEqual([...models], ['gemini-3.8-flash-medium']);
   });
 
-  test('GPT(codex) 전문가 11명의 기본 모델이 하나다 (GPT-5.6 계열)', () => {
+  test('GPT(codex) 전문가 11명의 기본 모델이 gpt-6.1-sol 하나다 (2026-10-26 결정)', () => {
     const codex = Object.entries(EXPERT_RUNTIME_DEFAULTS).filter(([, d]) => d.provider === 'codex');
     assert.equal(codex.length, 11);
     const models = new Set(codex.map(([, d]) => d.model));
     assert.equal(models.size, 1);
-    assert.match([...models][0], /^gpt-5\.6-/);
+    assert.deepEqual([...models], ['gpt-6.1-sol']);
   });
 });

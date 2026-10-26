@@ -68,14 +68,15 @@ describe('MODELS — agy models 실측 목록과 일치', () => {
 });
 
 describe('MODELS — codex models_cache 실측 목록과 일치', () => {
-  // 2026-09-03 ~/.codex/models_cache.json (codex 0.149.1, visibility=list)
+  // 2026-10-26 ~/.codex/models_cache.json (codex 0.164.0, visibility=list)
   const CODEX_LIVE_SLUGS = [
+    'gpt-6.1-sol',
+    'gpt-6-astra',
+    'gpt-6-sol',
+    'gpt-6-luna',
     'gpt-5.6-sol',
     'gpt-5.6-terra',
     'gpt-5.6-luna',
-    'gpt-5.5',
-    'gpt-5.4',
-    'gpt-5.4-mini',
   ];
 
   test('등록된 codex 모델이 실측 목록의 부분집합이다', () => {
@@ -84,11 +85,15 @@ describe('MODELS — codex models_cache 실측 목록과 일치', () => {
     }
   });
 
-  test('GPT-5.6 세 변형이 모두 등록되어 있다', () => {
-    for (const slug of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+  test('GPT-6.1 Sol과 GPT-5.6 세 변형이 모두 등록되어 있다', () => {
+    for (const slug of ['gpt-6.1-sol', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
       assert.ok(isKnownModel(slug), `미등록 슬러그: ${slug}`);
       assert.equal(providerOf(slug), 'codex');
     }
+  });
+
+  test('models_cache에서 사라진 gpt-5.5는 등록되지 않았다', () => {
+    assert.equal(isKnownModel('gpt-5.5'), false);
   });
 });
 
@@ -136,7 +141,7 @@ describe('scarce — Claude opt-in 가드', () => {
   });
 
   test('기본 작업용 모델은 scarce가 아니다', () => {
-    assert.equal(isScarce('gpt-5.5'), false);
+    assert.equal(isScarce('gpt-6.1-sol'), false);
     assert.equal(isScarce('gpt-5.6-terra'), false);
     assert.equal(isScarce('gemini-3.8-flash-medium'), false);
     assert.equal(isScarce('gemini-3.1-pro-high'), false);
@@ -160,7 +165,7 @@ describe('프로바이더 매핑', () => {
   });
 
   test('billingProviderOf가 기존 스키마 라벨을 유지한다', () => {
-    assert.equal(billingProviderOf('gpt-5.5'), 'openai');
+    assert.equal(billingProviderOf('gpt-6.1-sol'), 'openai');
     assert.equal(billingProviderOf('gpt-5.6-sol'), 'openai');
     assert.equal(billingProviderOf('gemini-3.1-pro-high'), 'google');
     assert.equal(billingProviderOf('gemini-3.8-flash-medium'), 'google');
@@ -214,7 +219,7 @@ describe('레지스트리 정합성', () => {
   });
 
   test('quotaBlockMs 미지정 시 기본값', () => {
-    assert.equal(quotaBlockMsFor('gpt-5.5'), DEFAULT_QUOTA_BLOCK_MS);
+    assert.equal(quotaBlockMsFor('gpt-6.1-sol'), DEFAULT_QUOTA_BLOCK_MS);
     assert.equal(quotaBlockMsFor('not-a-model'), DEFAULT_QUOTA_BLOCK_MS);
   });
 

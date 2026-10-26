@@ -21,7 +21,7 @@ describe('ThreadStore — 기본', () => {
     assert.match(t.thread_id, THREAD_ID_RE);
     s.addTurns(t.thread_id, [
       { role: 'user', content: '질문', timestamp: new Date().toISOString() },
-      { role: 'assistant', content: '답', expert: 'strategist', model: 'gpt-5.6-terra', timestamp: new Date().toISOString() },
+      { role: 'assistant', content: '답', expert: 'strategist', model: 'gpt-6.1-sol', timestamp: new Date().toISOString() },
     ]);
     const got = s.get(t.thread_id);
     assert.ok(got);

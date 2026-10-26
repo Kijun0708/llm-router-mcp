@@ -129,11 +129,11 @@ describe('buildAgyPrompt / toGoDuration', () => {
 
 describe('buildCodexArgs', () => {
   const codexParams = (over: Partial<CliCallParams> = {}) =>
-    params({ model: 'gpt-5.6-terra', expertId: 'strategist', ...over });
+    params({ model: 'gpt-6.1-sol', expertId: 'strategist', ...over });
 
   test('--model을 반드시 전달한다 (이전에는 아예 안 넘겨서 MODEL_* env가 무의미했다)', () => {
-    assert.equal(valueOf(buildCodexArgs(codexParams(), '/tmp/out'), '--model'), 'gpt-5.6-terra');
-    assert.equal(valueOf(buildCodexArgs(codexParams({ model: 'gpt-5.5' }), '/tmp/out'), '--model'), 'gpt-5.5');
+    assert.equal(valueOf(buildCodexArgs(codexParams(), '/tmp/out'), '--model'), 'gpt-6.1-sol');
+    assert.equal(valueOf(buildCodexArgs(codexParams({ model: 'gpt-5.6-terra' }), '/tmp/out'), '--model'), 'gpt-5.6-terra');
   });
 
   test('read-only 전문가는 --sandbox read-only', () => {
@@ -199,7 +199,7 @@ describe('buildCodexArgs', () => {
 
 describe('buildCodexPrompt', () => {
   test('시스템 프롬프트를 본문에 합친다', () => {
-    const p = buildCodexPrompt(params({ model: 'gpt-5.5' }));
+    const p = buildCodexPrompt(params({ model: 'gpt-6.1-sol' }));
     assert.match(p, /\[System Instructions\][\s\S]*\[Task\][\s\S]*질문입니다/);
   });
 });

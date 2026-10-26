@@ -52,12 +52,20 @@ function spec(s: ModelSpec): ModelSpec {
 export const MODELS: Record<string, ModelSpec> = {
   // ── codex (OpenAI Codex CLI) ─────────────────────────────────────────────
   //
-  // GPT-5.6 세대 (2026-09-03 models_cache 실측). 셋 다 272K 컨텍스트, 이미지 입력,
-  // reasoning effort low~max 지원. models_cache 설명:
-  //   sol   (prio 1) "Reliable agentic workhorse for everyday tasks"
-  //   terra (prio 2) "Balanced agentic coding model for everyday work"
-  //   luna  (prio 3) "Fast and affordable agentic coding model"
-  // 타임아웃/동시성은 gpt-5.5와 동일하게 두고 실측 후 조정한다.
+  // GPT-6.1 Sol (2026-10-26 models_cache 실측, codex 0.164.0, prio 1).
+  // "Latest workhorse model for coding and everyday work". 500K 컨텍스트(최대 872K),
+  // 이미지 입력, reasoning effort low~ultra 지원. 전문가 11명의 기본값.
+  'gpt-6.1-sol': spec({
+    id: 'gpt-6.1-sol',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-6.1 Sol (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
+
+  // GPT-5.6 세대 (2026-09-03 등록). 2026-10-26 models_cache에서 셋 다 "Older ..."로
+  // 밀려났지만 아직 제공된다. 폴백/비교용으로 유지. 272K 컨텍스트.
   'gpt-5.6-sol': spec({
     id: 'gpt-5.6-sol',
     provider: 'codex',
@@ -82,15 +90,7 @@ export const MODELS: Record<string, ModelSpec> = {
     timeoutMs: 20 * MINUTE,
     concurrency: 3,
   }),
-  // previous-generation (models_cache prio 7). 폴백/비교용으로 유지.
-  'gpt-5.5': spec({
-    id: 'gpt-5.5',
-    provider: 'codex',
-    family: 'gpt',
-    label: 'GPT-5.5 (Codex)',
-    timeoutMs: 20 * MINUTE,
-    concurrency: 3,
-  }),
+  // gpt-5.5는 2026-10-26 models_cache에서 사라져 제거했다 (bad_model이 된다).
 
   // ── agy (Antigravity CLI) — Gemini ───────────────────────────────────────
   'gemini-3.1-pro-high': spec({
