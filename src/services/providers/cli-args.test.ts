@@ -13,7 +13,7 @@ function params(over: Partial<CliCallParams> = {}): CliCallParams {
   return {
     prompt: '질문입니다',
     systemPrompt: '너는 전문가다',
-    model: 'gemini-3.1-pro-high',
+    model: 'gemini-4-carbon-high',
     timeoutMs: 900_000,
     sandbox: 'read-only',
     workspaceDir: 'C:\\work\\repo',
@@ -33,8 +33,8 @@ function valueOf(args: string[], flag: string): string | undefined {
 describe('buildAgyArgs', () => {
   test('--effort는 절대 넘기지 않는다', () => {
     // 레지스트리의 모든 agy 슬러그는 effort가 이름에 인코딩돼 있고
-    // (-high/-low/-thinking), 그런 모델에 --effort를 주면 agy가 거절한다.
-    for (const model of ['gemini-3.8-flash-medium', 'gemini-3.1-pro-high', 'claude-opus-4-6-thinking', 'gemini-3.6-flash-low']) {
+    // (-low/-medium/-high/-xhigh), 그런 모델에 --effort를 주면 agy가 거절한다.
+    for (const model of ['gemini-4-neon-medium', 'gemini-4-carbon-high', 'gemini-4-hydrogen-xhigh', 'claude-opus-5-5-high']) {
       const args = buildAgyArgs(params({ model }), '프롬프트');
       assert.equal(args.includes('--effort'), false, `${model}에 --effort가 들어갔다`);
     }
@@ -53,7 +53,7 @@ describe('buildAgyArgs', () => {
   });
 
   test('--model을 반드시 전달한다', () => {
-    assert.equal(valueOf(buildAgyArgs(params(), 'p'), '--model'), 'gemini-3.1-pro-high');
+    assert.equal(valueOf(buildAgyArgs(params(), 'p'), '--model'), 'gemini-4-carbon-high');
   });
 
   test('--output-format json (파일 우회 해킹 폐기의 근거)', () => {

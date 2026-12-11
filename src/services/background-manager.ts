@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { billingProviderOf } from './providers/index.js';
+import { DEFAULT_MODEL_IDS } from '../model-defaults.js';
 
 // ============================================================================
 // Persistence Configuration
@@ -300,7 +301,7 @@ async function executeTask(
   context?: string
 ): Promise<void> {
   const task = tasks.get(taskId);
-  const model = preAllocatedModel || experts[expertId]?.model || 'gemini-3-flash-preview';
+  const model = preAllocatedModel || experts[expertId]?.model || DEFAULT_MODEL_IDS.momus;
 
   if (!task || task.status === 'cancelled') {
     // 이미 할당된 동시성 카운트 반환
@@ -377,7 +378,7 @@ export function startBackgroundTask(
   markDirty(); // 새 작업 저장 예약
 
   const expert = experts[expertId];
-  const model = expert?.model || 'gemini-3-flash-preview';
+  const model = expert?.model || DEFAULT_MODEL_IDS.momus;
 
   if (canStartTask(model)) {
     incrementRunning(model);

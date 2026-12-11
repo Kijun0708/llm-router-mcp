@@ -18,21 +18,23 @@ export interface ExpertRuntimeDefault {
   sandbox: SandboxMode;
 }
 
-// GPT-6.1 Sol: models_cache prio 1 "Latest workhorse model for coding and everyday work".
-// 2026-10-26 세대 전환 (이전: gpt-5.6-terra). gpt-5.6 계열은 레지스트리에 남아 있어
-// consult_expert의 model 오버라이드로 여전히 쓸 수 있다.
+// GPT-6.2 Sol: models_cache prio 1 "Fast, go-to model for coding and everyday work".
+// 2026-12-11 세대 전환 (이전: gpt-6.1-sol, 그 전: gpt-5.6-terra). 같은 벤치마크
+// (model-chain.ts 버그 찾기)에서 6.2 Sol 177초·5건 vs 6.1 Sol 141초·2건.
+// gpt-6.1-sol / gpt-6.2-astra 등은 레지스트리에 남아 있어 model 오버라이드로 쓸 수 있다.
 const CODEX_READ: ExpertRuntimeDefault = {
   provider: 'codex',
-  model: 'gpt-6.1-sol',
+  model: 'gpt-6.2-sol',
   sandbox: 'read-only',
 };
 
-// Gemini 3.8 Flash (Medium): 2026-09-03 결정으로 Gemini 전문가 7명 전원의 기본값.
-// 이전의 "리뷰는 3.1 Pro, UI는 3.7 Flash" 분리는 폐기했다. 3.1 Pro와 3.x-high는
-// 레지스트리에 남아 있어 consult_expert의 model 오버라이드로 여전히 쓸 수 있다.
+// Gemini 4 Neon (Medium): 2026-12-11 세대 전환. agy 1.5.29에서 Gemini 3.x가 전부
+// 퇴역해 이전 기본값 gemini-3.8-flash-medium은 `invalid model selection`으로 거부된다.
+// 7명 단일 기본값 정책(2026-09-03 사용자 결정)은 유지한다. 깊은 리뷰는
+// gemini-4-carbon-high, 사고량을 더 원하면 gemini-4-neon-high/xhigh로 오버라이드한다.
 const GEMINI_READ: ExpertRuntimeDefault = {
   provider: 'agy',
-  model: 'gemini-3.8-flash-medium',
+  model: 'gemini-4-neon-medium',
   sandbox: 'read-only',
 };
 

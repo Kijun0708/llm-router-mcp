@@ -93,7 +93,7 @@ export async function runModelChain(
     // 좁은 자원(모델)을 먼저, 넓은 자원(프로바이더)을 나중에 잡는다.
     //
     // 반대로 하면 head-of-line blocking이 생긴다: 동시성 1짜리 모델
-    // (claude-opus-4-6-thinking) 요청 여러 개가 프로바이더 슬롯을 점유한 채
+    // (claude-opus-5-5-high) 요청 여러 개가 프로바이더 슬롯을 점유한 채
     // 모델 큐에서 대기해, 슬롯이 남아도는 Gemini 요청까지 굶긴다.
     // 이 파일이 애초에 없애려던 문제가 계층만 바꿔 재발하는 셈이다.
     await modelSem.acquire();

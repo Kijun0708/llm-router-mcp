@@ -35,7 +35,10 @@ const MODEL_CONTEXT_LIMITS: Record<string, number> = {
   'claude-sonnet-4-5-20250929': 200000,
 
   // GPT models
-  // codex models_cache 실측 context_window (gpt-6.1-sol: 2026-10-26, gpt-5.6: 2026-09-03)
+  // codex models_cache 실측 context_window (2026-12-11, codex 0.177.1)
+  'gpt-6.2-sol': 500000,
+  'gpt-6.2-astra': 272000,
+  'gpt-6.1-terra': 500000,
   'gpt-6.1-sol': 500000,
   'gpt-5.6-sol': 272000,
   'gpt-5.6-terra': 272000,
@@ -46,6 +49,9 @@ const MODEL_CONTEXT_LIMITS: Record<string, number> = {
   'gpt-4': 8192,
 
   // Gemini models
+  // Gemini 4 Neon: antigravity.google/docs/models 표기 512K (2026-12-11).
+  // Carbon/Hydrogen은 공개 수치가 없어 등록하지 않는다 → default로 보수적으로 잘린다.
+  'gemini-4-neon': 512000,
   'gemini-2.5-pro': 1000000,
   'gemini-2.5-flash': 1000000,
   'gemini-3.0-pro': 2000000,

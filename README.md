@@ -361,9 +361,10 @@ moderated_debate({
 
 | 모델 | 타임아웃 | 이유 |
 |------|---------|--------|
-| `gpt-6.1-sol` / `gpt-5.6-*` (Codex) | 20분 | `--sandbox` 자율 실행 |
-| Gemini 3.8 Flash (High/Medium — Medium이 기본값), 3.1 Pro (High) | 15분 | agy 자율 실행 |
-| Gemini 3.8 Flash (Low), 3.6/3.7 Flash | 5분 | agy 자율 실행 |
+| `gpt-6.2-sol`(기본값) / `gpt-6.2-astra` / `gpt-6.1-*` / `gpt-5.6-*` (Codex) | 20분 | `--sandbox` 자율 실행 |
+| Gemini 4 Carbon (High), Neon·Hydrogen (XHigh) | 20분 | agy 자율 실행 |
+| Gemini 4 Neon (High/Medium — Medium이 기본값), Hydrogen (High/Medium), Carbon (Medium) | 15분 | agy 자율 실행 |
+| Gemini 4 각 계열 Low | 10분 | agy 자율 실행 |
 
 정확한 값은 `src/services/providers/model-registry.ts`가 단일 소스다.
 
@@ -401,7 +402,7 @@ llm-router-mcp/
 
 ### 지원 CLI 도구
 
-- `agy` — Gemini 3.8 Flash 등 (리뷰/분석 전용, Gemini 3.1 Pro·3.7/3.6 Flash는 오버라이드용)
+- `agy` — Gemini 4 Neon 등 (리뷰/분석 전용, Gemini 4 Carbon·Hydrogen과 Claude 5.5는 오버라이드용)
 - `codex` — GPT 계열 모델 (`implementer`만 코드 변경 가능)
 
 > **Note**: `claude` CLI는 사용하지 않습니다. Claude Code가 직접 Claude 역할을 수행합니다.

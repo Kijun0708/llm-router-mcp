@@ -14,43 +14,43 @@ user-invocable: false
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `strategist` | codex / gpt-6.1-sol | 아키텍처 설계, 디버깅 전략 | codereview → momus |
-| `codereview` | agy / gemini-3.8-flash-medium | 통합 코드 리뷰 (perspectives로 병렬 리뷰) | strategist → momus |
-| `frontend` | agy / gemini-3.8-flash-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
+| `strategist` | codex / gpt-6.2-sol | 아키텍처 설계, 디버깅 전략 | codereview → momus |
+| `codereview` | agy / gemini-4-neon-medium | 통합 코드 리뷰 (perspectives로 병렬 리뷰) | strategist → momus |
+| `frontend` | agy / gemini-4-neon-medium | UI/UX, 컴포넌트 설계 | strategist → momus |
 
 #### 계획/분석 전문가 (2명)
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `metis` | codex / gpt-6.1-sol | 전략적 계획, 문제 분해 | strategist → codereview |
-| `momus` | agy / gemini-3.8-flash-medium | 비판적 분석, 품질 평가 | codereview → strategist |
+| `metis` | codex / gpt-6.2-sol | 전략적 계획, 문제 분해 | strategist → codereview |
+| `momus` | agy / gemini-4-neon-medium | 비판적 분석, 품질 평가 | codereview → strategist |
 
 #### 특화 전문가 (7명)
 
 | ID | 프로바이더 / 모델 | 역할 | 폴백 |
 |----|------|------|------|
-| `security` | codex / gpt-6.1-sol | OWASP/CWE 보안 분석 | codereview → strategist |
-| `tester` | codex / gpt-6.1-sol | TDD/테스트 전략 | codereview → strategist |
-| `data` | codex / gpt-6.1-sol | DB 설계, 쿼리 최적화 | strategist → codereview |
-| `devops` | codex / gpt-6.1-sol | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
-| `reality_checker` | agy / gemini-3.8-flash-medium | 현실 검증, dead code 탐지 | momus → codereview |
-| `lsp_index_engineer` | codex / gpt-6.1-sol | 심볼/참조 분석 | codereview → strategist |
-| `codereview_gpt` | codex / gpt-6.1-sol | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
+| `security` | codex / gpt-6.2-sol | OWASP/CWE 보안 분석 | codereview → strategist |
+| `tester` | codex / gpt-6.2-sol | TDD/테스트 전략 | codereview → strategist |
+| `data` | codex / gpt-6.2-sol | DB 설계, 쿼리 최적화 | strategist → codereview |
+| `devops` | codex / gpt-6.2-sol | CI/CD, Docker, K8s, 인프라 | strategist → codereview |
+| `reality_checker` | agy / gemini-4-neon-medium | 현실 검증, dead code 탐지 | momus → codereview |
+| `lsp_index_engineer` | codex / gpt-6.2-sol | 심볼/참조 분석 | codereview → strategist |
+| `codereview_gpt` | codex / gpt-6.2-sol | GPT 코드리뷰 - SOLID/설계/실무 관점 | codereview → momus |
 
 #### 동적 페르소나 (4명) — 토론 전용
 
 | ID | 프로바이더 / 모델 |
 |----|------|
-| `gpt_blank_1` | codex / gpt-6.1-sol |
-| `gpt_blank_2` | codex / gpt-6.1-sol |
-| `gemini_blank_1` | agy / gemini-3.8-flash-medium |
-| `gemini_blank_2` | agy / gemini-3.8-flash-medium |
+| `gpt_blank_1` | codex / gpt-6.2-sol |
+| `gpt_blank_2` | codex / gpt-6.2-sol |
+| `gemini_blank_1` | agy / gemini-4-neon-medium |
+| `gemini_blank_2` | agy / gemini-4-neon-medium |
 
 #### 토론 조정자 (1명)
 
 | ID | 프로바이더 / 모델 | 역할 |
 |----|------|------|
-| `debate_moderator` | agy / gemini-3.8-flash-medium | 자동 페르소나 할당, 중간 종합, 최종 정리 |
+| `debate_moderator` | agy / gemini-4-neon-medium | 자동 페르소나 할당, 중간 종합, 최종 정리 |
 
 ### MCP 도구 목록
 
@@ -94,12 +94,11 @@ consult_expert(expert: "momus", question: "...", model: "opus")
 | 값 | 실제 모델 | 주의 |
 |---|---|---|
 | `opus` / `sonnet` | Claude Opus/Sonnet (claude -p) | **사용자 본인 Claude 구독 한도 소모** |
-| `claude-opus-4-6-thinking` | Claude Opus 4.6 (agy 경유) | agy Claude 쿼터가 작다 |
-| `gemini-3.1-pro-high` | Gemini 3.1 Pro | 깊은 리뷰용. 기본값(3.8 Flash Medium)보다 느리지만 2026-08-24 실측에서 가장 깊었다 |
-| `gemini-3.8-flash-high` | 3.8 Flash 최대 사고 | 기본값보다 사고량이 필요할 때 |
-| `gemini-3.7-flash-high` | 이전 세대 Flash | 비교/회귀 확인용 |
-| `gemini-3.6-flash-high` | 빠른 Gemini | 간단한 작업에 |
-| `gpt-oss-120b-medium` | GPT-OSS 120B (agy 경유) | |
+| `claude-opus-5-5-high` / `claude-sonnet-5-5-high` | Claude 5.5 (agy 경유) | agy의 별도 "Claude and GPT" 쿼터. 작다 |
+| `gemini-4-carbon-high` | Gemini 4 Carbon | 추론 특화(공식 "Reasoning model"). 깊은 리뷰용 |
+| `gemini-4-neon-high` / `-xhigh` | Gemini 4 Neon 고사고 | 기본값보다 사고량이 필요할 때 |
+| `gemini-4-hydrogen-medium` | Gemini 4 Hydrogen | 가장 빠름. 간단한 작업에 |
+| `gpt-6.2-astra` | GPT-6.2 Astra (codex) | OpenAI 최상위. 단가가 sol의 4배 |
 
 기본 전문가 모델은 codex(GPT)와 agy(Gemini)뿐이다. Claude는 위처럼 명시할 때만 쓰인다.
 습관적으로 쓰면 이 MCP의 존재 이유(타 벤더 오프로드)가 무너지므로, 3자 검증이

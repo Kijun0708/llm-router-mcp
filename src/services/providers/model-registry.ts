@@ -3,13 +3,13 @@
 // 모델 → (프로바이더, 타임아웃, 동시성) 단일 레지스트리.
 //
 // 왜 문자열 추론을 버렸나:
-//   agy(Antigravity CLI) 하나가 Gemini · Claude · GPT-OSS를 전부 서빙한다.
-//   즉 "claude-opus-4-6-thinking"이라는 이름만 보고 프로바이더를 정할 수 없다.
+//   agy(Antigravity CLI) 하나가 Gemini · Claude를 함께 서빙한다.
+//   즉 "claude-opus-5-5-high"라는 이름만 보고 프로바이더를 정할 수 없다.
 //   (agy로 갈 수도, claude CLI로 갈 수도 있다.)
 //   따라서 모델→프로바이더는 추론이 아니라 이 표에 등록된 사실이다.
 //
-// 2026-09-03 `agy models`(1.1.24) / `~/.codex/models_cache.json`(codex 0.149.1) /
-// `claude --help`(2.1.132) 실측 기준.
+// 2026-12-11 `agy models`(1.5.29) / `~/.codex/models_cache.json`(codex 0.177.1) /
+// `claude --help`(2.1.339) 실측 기준.
 
 export type ProviderId = 'codex' | 'agy' | 'claude';
 export type ModelFamily = 'gpt' | 'gemini' | 'claude' | 'oss';
@@ -52,9 +52,37 @@ function spec(s: ModelSpec): ModelSpec {
 export const MODELS: Record<string, ModelSpec> = {
   // ── codex (OpenAI Codex CLI) ─────────────────────────────────────────────
   //
-  // GPT-6.1 Sol (2026-10-26 models_cache 실측, codex 0.164.0, prio 1).
-  // "Latest workhorse model for coding and everyday work". 500K 컨텍스트(최대 872K),
-  // 이미지 입력, reasoning effort low~ultra 지원. 전문가 11명의 기본값.
+  // 2026-12-11 models_cache 실측 (codex 0.177.1). priority 순:
+  //   1 gpt-6.2-sol   "Fast, go-to model for coding and everyday work" — 500K(최대 872K)
+  //   2 gpt-6.2-astra "Our most capable model for complex coding and professional work" — 272K
+  //   3 gpt-6.1-terra "Efficient model that excels at visual understanding and computer use" — 500K
+  //   5 gpt-6.1-sol   "Previous generation model ..." — 500K
+  // 전부 이미지 입력, reasoning effort low~ultra 지원.
+  // gpt-6.2-astra는 2026-11-17 공개. API 단가가 sol의 4배($8/$40)라 기본값으로 두지 않는다.
+  'gpt-6.2-sol': spec({
+    id: 'gpt-6.2-sol',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-6.2 Sol (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
+  'gpt-6.2-astra': spec({
+    id: 'gpt-6.2-astra',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-6.2 Astra (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 2,
+  }),
+  'gpt-6.1-terra': spec({
+    id: 'gpt-6.1-terra',
+    provider: 'codex',
+    family: 'gpt',
+    label: 'GPT-6.1 Terra (Codex)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 3,
+  }),
   'gpt-6.1-sol': spec({
     id: 'gpt-6.1-sol',
     provider: 'codex',
@@ -64,8 +92,8 @@ export const MODELS: Record<string, ModelSpec> = {
     concurrency: 3,
   }),
 
-  // GPT-5.6 세대 (2026-09-03 등록). 2026-10-26 models_cache에서 셋 다 "Older ..."로
-  // 밀려났지만 아직 제공된다. 폴백/비교용으로 유지. 272K 컨텍스트.
+  // GPT-5.6 세대 (2026-09-03 등록). 2026-12-11 models_cache에서 sol/terra는 hide,
+  // luna만 list로 남았지만 셋 다 아직 제공된다. 비교용으로 유지. 272K 컨텍스트.
   'gpt-5.6-sol': spec({
     id: 'gpt-5.6-sol',
     provider: 'codex',
@@ -90,137 +118,153 @@ export const MODELS: Record<string, ModelSpec> = {
     timeoutMs: 20 * MINUTE,
     concurrency: 3,
   }),
-  // gpt-5.5는 2026-10-26 models_cache에서 사라져 제거했다 (bad_model이 된다).
 
-  // ── agy (Antigravity CLI) — Gemini ───────────────────────────────────────
-  'gemini-3.1-pro-high': spec({
-    id: 'gemini-3.1-pro-high',
+  // ── agy (Antigravity CLI) — Gemini 4 ─────────────────────────────────────
+  //
+  // agy 1.5.29 `agy models` 실측 (2026-12-11). Gemini 3.x(3.1 Pro, 3.6/3.7/3.8 Flash)는
+  // 개인 요금제에서 전부 퇴역해 `invalid model selection`으로 거부된다 → 제거했다.
+  // 공식 문서(antigravity.google/docs/models) 기준 역할:
+  //   - Carbon:   "Reasoning model". 가장 깊다 (3.1 Pro 자리). low/medium/high.
+  //   - Neon:     새 대화의 기본 모델. 512K 컨텍스트. low/medium/high/xhigh.
+  //   - Hydrogen: 전 요금제 제공, Orchestrator의 기본 실행기. 가장 빠르고 싸다고 알려짐.
+  //               low/medium/high/xhigh.
+  // Carbon/Neon/Hydrogen 모두 같은 "Gemini Models" 쿼터 풀을 쓴다.
+  //
+  // 타임아웃 (2026-12-11 벤치 model-chain.ts 버그 찾기, 6개 병렬 실행 실측):
+  //   neon-medium 138초(진짜 버그 3건) / neon-high 247초(5건) / carbon-high 558초(6건, 가장 깊음)
+  //   / hydrogen-medium 68초(0건 — 기본값 탈락).
+  //   carbon-high는 15분의 62%라 20분, xhigh는 사고량이 가장 많아 20분, 나머지 medium/high 15분.
+  //   concurrency 8은 기본값 모델(neon-medium)과 빠른 계열에만 준다.
+  //
+  // Orchestrator(Neon/Carbon/Argon)는 등록하지 않는다: 플래너+실행기 2모델 구성이라
+  // --effort가 적용되지 않고, 1회성 print 호출에 계획 단계 오버헤드만 더한다.
+  'gemini-4-carbon-high': spec({
+    id: 'gemini-4-carbon-high',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.1 Pro (High)',
+    label: 'Gemini 4 Carbon (High)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 6,
+  }),
+  'gemini-4-carbon-medium': spec({
+    id: 'gemini-4-carbon-medium',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 4 Carbon (Medium)',
     timeoutMs: 15 * MINUTE,
     concurrency: 6,
   }),
-  'gemini-3.1-pro-low': spec({
-    id: 'gemini-3.1-pro-low',
+  'gemini-4-carbon-low': spec({
+    id: 'gemini-4-carbon-low',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.1 Pro (Low)',
+    label: 'Gemini 4 Carbon (Low)',
     timeoutMs: 10 * MINUTE,
     concurrency: 6,
   }),
-  // Gemini 3.8 Flash — agy 1.1.24 실측(2026-09-03). Gemini 전문가 7명 전원의 기본값이
-  // -medium이다.
-  //  - medium 15분: 2026-09-03 벤치마크(model-chain.ts 버그 찾기)에서 395~437초,
-  //    thinking 120k. 3.7 세대(85~92초)보다 4~5배 느리다. 10분이면 실측의 73%라
-  //    여유가 없어 15분으로 잡는다.
-  //  - concurrency 8: 7명이 한 슬러그를 쓰므로 review_code perspectives 3 +
-  //    consult_experts_parallel이 겹친다. 10이면 프로바이더 총량(CONCURRENCY_AGY)과
-  //    같아 모델 상한이 무의미하고, 6(3.1 Pro 값)은 병렬 워크플로에서 대기가 생긴다.
-  'gemini-3.8-flash-high': spec({
-    id: 'gemini-3.8-flash-high',
+  'gemini-4-neon-xhigh': spec({
+    id: 'gemini-4-neon-xhigh',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.8 Flash (High)',
+    label: 'Gemini 4 Neon (XHigh)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 6,
+  }),
+  'gemini-4-neon-high': spec({
+    id: 'gemini-4-neon-high',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 4 Neon (High)',
+    timeoutMs: 15 * MINUTE,
+    concurrency: 6,
+  }),
+  'gemini-4-neon-medium': spec({
+    id: 'gemini-4-neon-medium',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 4 Neon (Medium)',
     timeoutMs: 15 * MINUTE,
     concurrency: 8,
   }),
-  'gemini-3.8-flash-medium': spec({
-    id: 'gemini-3.8-flash-medium',
+  'gemini-4-neon-low': spec({
+    id: 'gemini-4-neon-low',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.8 Flash (Medium)',
+    label: 'Gemini 4 Neon (Low)',
+    timeoutMs: 10 * MINUTE,
+    concurrency: 8,
+  }),
+  'gemini-4-hydrogen-xhigh': spec({
+    id: 'gemini-4-hydrogen-xhigh',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 4 Hydrogen (XHigh)',
+    timeoutMs: 20 * MINUTE,
+    concurrency: 6,
+  }),
+  'gemini-4-hydrogen-high': spec({
+    id: 'gemini-4-hydrogen-high',
+    provider: 'agy',
+    family: 'gemini',
+    label: 'Gemini 4 Hydrogen (High)',
     timeoutMs: 15 * MINUTE,
     concurrency: 8,
   }),
-  'gemini-3.8-flash-low': spec({
-    id: 'gemini-3.8-flash-low',
+  'gemini-4-hydrogen-medium': spec({
+    id: 'gemini-4-hydrogen-medium',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.8 Flash (Low)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
+    label: 'Gemini 4 Hydrogen (Medium)',
+    timeoutMs: 15 * MINUTE,
+    concurrency: 8,
   }),
-  // Gemini 3.7 Flash — agy 1.1.19에서 추가된 세대.
-  // -high는 실제 리뷰 작업을 맡길 수 있어 넉넉히 잡는다.
-  'gemini-3.7-flash-high': spec({
-    id: 'gemini-3.7-flash-high',
+  'gemini-4-hydrogen-low': spec({
+    id: 'gemini-4-hydrogen-low',
     provider: 'agy',
     family: 'gemini',
-    label: 'Gemini 3.7 Flash (High)',
+    label: 'Gemini 4 Hydrogen (Low)',
     timeoutMs: 10 * MINUTE,
     concurrency: 10,
   }),
-  'gemini-3.7-flash-medium': spec({
-    id: 'gemini-3.7-flash-medium',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.7 Flash (Medium)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.7-flash-low': spec({
-    id: 'gemini-3.7-flash-low',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.7 Flash (Low)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.6-flash-high': spec({
-    id: 'gemini-3.6-flash-high',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.6 Flash (High)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.6-flash-medium': spec({
-    id: 'gemini-3.6-flash-medium',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.6 Flash (Medium)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  'gemini-3.6-flash-low': spec({
-    id: 'gemini-3.6-flash-low',
-    provider: 'agy',
-    family: 'gemini',
-    label: 'Gemini 3.6 Flash (Low)',
-    timeoutMs: 5 * MINUTE,
-    concurrency: 10,
-  }),
-  // gemini-3.5-flash-* 는 agy 1.1.24 `agy models` 목록에서 사라져 제거했다 (2026-09-03).
 
-  // ── agy — Claude (별도 Antigravity 쿼터. 한도가 작아 scarce) ─────────────
-  'claude-opus-4-6-thinking': spec({
-    id: 'claude-opus-4-6-thinking',
+  // ── agy — Claude 5.5 (별도 "Claude and GPT models" 쿼터 풀. 한도가 작아 scarce) ─
+  // agy 1.5.29에서 Claude 4.6과 GPT-OSS는 사라졌다. -low는 등록하지 않는다
+  // (effort -low는 쓰지 않는다는 정책, CLAUDE.md "모델 선택 근거").
+  'claude-opus-5-5-high': spec({
+    id: 'claude-opus-5-5-high',
     provider: 'agy',
     family: 'claude',
-    label: 'Claude Opus 4.6 (Thinking) via agy',
+    label: 'Claude Opus 5.5 (High) via agy',
     timeoutMs: 15 * MINUTE,
     concurrency: 1,
     scarce: true,
   }),
-  'claude-sonnet-4-6': spec({
-    id: 'claude-sonnet-4-6',
+  'claude-opus-5-5-medium': spec({
+    id: 'claude-opus-5-5-medium',
     provider: 'agy',
     family: 'claude',
-    label: 'Claude Sonnet 4.6 (Thinking) via agy',
+    label: 'Claude Opus 5.5 (Medium) via agy',
+    timeoutMs: 15 * MINUTE,
+    concurrency: 1,
+    scarce: true,
+  }),
+  'claude-sonnet-5-5-high': spec({
+    id: 'claude-sonnet-5-5-high',
+    provider: 'agy',
+    family: 'claude',
+    label: 'Claude Sonnet 5.5 (High) via agy',
     timeoutMs: 10 * MINUTE,
     concurrency: 2,
     scarce: true,
   }),
-
-  // ── agy — OSS ────────────────────────────────────────────────────────────
-  'gpt-oss-120b-medium': spec({
-    id: 'gpt-oss-120b-medium',
+  'claude-sonnet-5-5-medium': spec({
+    id: 'claude-sonnet-5-5-medium',
     provider: 'agy',
-    family: 'oss',
-    label: 'GPT-OSS 120B (Medium)',
+    family: 'claude',
+    label: 'Claude Sonnet 5.5 (Medium) via agy',
     timeoutMs: 10 * MINUTE,
-    concurrency: 4,
+    concurrency: 2,
+    scarce: true,
   }),
 
   // ── claude (Claude Code CLI, `claude -p`) ────────────────────────────────

@@ -47,7 +47,7 @@ export function parseRetryAfter(headers: Headers): number | null {
 
 // detectProvider는 삭제됐다.
 // 모델명 문자열로 프로바이더를 추론하는 것은 원리적으로 불가능하다 —
-// agy 하나가 Gemini·Claude·GPT-OSS를 모두 서빙하므로 "claude-opus-4-6-thinking"이
+// agy 하나가 Gemini·Claude를 함께 서빙하므로 "claude-opus-5-5-high"가
 // agy로 갈지 claude CLI로 갈지 이름만으로는 결정할 수 없다.
 // 라우팅은 Expert.provider(명시), 과금 라벨은 billingProviderOf()를 쓴다.
 

@@ -150,6 +150,10 @@ describe('config.models', () => {
     }
     assert.equal(isKnownModel('gemini-3.1-pro-preview'), false);
     assert.equal(isKnownModel('gemini-3-flash-preview'), false);
+    // agy 1.5.29에서 퇴역한 세대 (2026-12-11). 남아 있으면 bad_model로 전문가가 죽는다.
+    for (const dead of ['gemini-3.8-flash-medium', 'gemini-3.1-pro-high', 'gemini-3.7-flash-high', 'claude-opus-4-6-thinking', 'gpt-oss-120b-medium']) {
+      assert.equal(isKnownModel(dead), false, `퇴역 슬러그가 남아 있다: ${dead}`);
+    }
   });
 
   test('MODELS는 비어 있지 않다', () => {
@@ -157,19 +161,19 @@ describe('config.models', () => {
   });
 });
 
-describe('EXPERT_RUNTIME_DEFAULTS — 2026-09-03 세대 전환 결정', () => {
-  test('Gemini(agy) 전문가 7명의 기본 모델이 하나다 (gemini-3.8-flash-medium)', () => {
+describe('EXPERT_RUNTIME_DEFAULTS — 세대 전환 결정', () => {
+  test('Gemini(agy) 전문가 7명의 기본 모델이 하나다 (gemini-4-neon-medium, 2026-12-11)', () => {
     const agy = Object.entries(EXPERT_RUNTIME_DEFAULTS).filter(([, d]) => d.provider === 'agy');
     assert.equal(agy.length, 7);
     const models = new Set(agy.map(([, d]) => d.model));
-    assert.deepEqual([...models], ['gemini-3.8-flash-medium']);
+    assert.deepEqual([...models], ['gemini-4-neon-medium']);
   });
 
-  test('GPT(codex) 전문가 11명의 기본 모델이 gpt-6.1-sol 하나다 (2026-10-26 결정)', () => {
+  test('GPT(codex) 전문가 11명의 기본 모델이 gpt-6.2-sol 하나다 (2026-12-11 결정)', () => {
     const codex = Object.entries(EXPERT_RUNTIME_DEFAULTS).filter(([, d]) => d.provider === 'codex');
     assert.equal(codex.length, 11);
     const models = new Set(codex.map(([, d]) => d.model));
     assert.equal(models.size, 1);
-    assert.deepEqual([...models], ['gpt-6.1-sol']);
+    assert.deepEqual([...models], ['gpt-6.2-sol']);
   });
 });

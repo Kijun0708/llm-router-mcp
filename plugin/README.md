@@ -263,7 +263,7 @@ Claude: A안(Redis 캐시)과 B안(인메모리 캐시) 중 어떤 걸로 하시
 
 ## 전문가 목록
 
-전문가 18명. GPT는 codex(`gpt-6.1-sol`), Gemini는 agy(`gemini-3.8-flash-medium`)로 호출된다.
+전문가 18명. GPT는 codex(`gpt-6.2-sol`), Gemini는 agy(`gemini-4-neon-medium`)로 호출된다.
 `implementer`만 파일을 쓸 수 있고 나머지 17명은 read-only다.
 
 ### 기본 전문가

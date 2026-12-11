@@ -257,7 +257,7 @@ export const consultExpertSchema = z.object({
     )
     .describe(
       "이 호출에만 쓸 모델 슬러그. 미지정 시 전문가 기본 모델(codex GPT 또는 agy Gemini). " +
-      "Claude 계열('opus', 'sonnet', 'claude-opus-4-6-thinking')은 여기로만 도달하며 " +
+      "Claude 계열('opus', 'sonnet', 'claude-opus-5-5-high')은 여기로만 도달하며 " +
       "한도 소진 시 전문가 기본 모델로 자동 강등됩니다. " +
       "주의: 'opus'/'sonnet'은 사용자 본인의 Claude 구독 한도를 소모합니다."
     ),

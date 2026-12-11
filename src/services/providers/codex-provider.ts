@@ -45,7 +45,7 @@ export function buildCodexArgs(params: CliCallParams, outFile: string, schemaFil
     '--output-last-message', outFile,
     // 코드 분석/리뷰가 본 역할이라 깊은 reasoning 우선.
     // (xhigh도 가능하나 credit 소모/latency가 커서 high가 균형점)
-    // gpt-6.1-sol / gpt-5.6 계열 모두 high 지원 확인(models_cache). gpt-6.1-sol의
+    // gpt-6.2 / gpt-6.1 / gpt-5.6 계열 모두 high 지원 확인(models_cache 2026-12-11). sol의
     // 기본 low는 대화형 CLI 기본값이라 무시하고 high 고정.
     '-c', 'model_reasoning_effort=high',
   ];

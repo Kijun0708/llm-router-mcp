@@ -58,7 +58,7 @@ const DEFAULT_LIMIT = 5;
 
 /**
  * 키별 세마포어 (lazy init).
- * 키는 프로바이더 id('agy') 또는 프로바이더:모델('agy:gemini-3.8-flash-medium') 둘 다 쓴다.
+ * 키는 프로바이더 id('agy') 또는 프로바이더:모델('agy:gemini-4-neon-medium') 둘 다 쓴다.
  * model-chain이 두 단계를 겹쳐 잡아 "프로바이더 총량"과 "모델별 상한"을 동시에 건다.
  */
 const semaphores = new Map<string, Semaphore>();

@@ -4,7 +4,7 @@
 // 모델 품질/시간 벤치마크. CLAUDE.md "모델 선택 근거" 표의 과제를 그대로 재현한다:
 //   "src/services/providers/model-chain.ts 를 읽고 진짜 버그 찾기"
 // 사용법 (npm run build 이후):
-//   node scripts/bench-model.js --model gemini-3.8-flash-medium [--out result.md]
+//   node scripts/bench-model.js --model gemini-4-neon-medium [--out result.md]
 
 import { pathToFileURL } from 'url';
 import { dirname, join } from 'path';

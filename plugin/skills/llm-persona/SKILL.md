@@ -12,10 +12,10 @@ blank 전문가에게 원하는 페르소나를 부여하여 특정 관점에서
 
 | Expert ID | 모델 | 특징 |
 |-----------|------|------|
-| `gpt_blank_1` | GPT 5.6 | GPT 범용 - 설계/분석에 강함 |
-| `gpt_blank_2` | GPT 5.6 | GPT 코드특화 - 구현 관점에 강함 |
-| `gemini_blank_1` | Gemini 3.8 Flash | Gemini 고성능 - 다각도 분석에 강함 |
-| `gemini_blank_2` | Gemini 3.8 Flash | Gemini 빠른응답 - 간단한 검토에 적합 |
+| `gpt_blank_1` | GPT-6.2 Sol | GPT 범용 - 설계/분석에 강함 |
+| `gpt_blank_2` | GPT-6.2 Sol | GPT 코드특화 - 구현 관점에 강함 |
+| `gemini_blank_1` | Gemini 4 Neon | Gemini 고성능 - 다각도 분석에 강함 |
+| `gemini_blank_2` | Gemini 4 Neon | Gemini 빠른응답 - 간단한 검토에 적합 |
 
 ### 기본 사용법
 
